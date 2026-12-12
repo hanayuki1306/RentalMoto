@@ -70,4 +70,38 @@ public class VehicleService
     {
         return await _context.Vehicles.FindAsync(id);
     }
+
+    public async Task<Vehicle> CompleteMaintenanceAsync(int id)
+    {
+        var vehicle = await _context.Vehicles.FindAsync(id)
+            ?? throw new NotFoundException($"Không tìm thấy xe với mã: {id}");
+
+        if (vehicle.Status != VehicleStatus.MAINTENANCE)
+        {
+            throw new InvalidStateException("Chỉ có thể hoàn tất bảo trì cho xe đang ở trạng thái Bảo trì");
+        }
+
+        vehicle.Status = VehicleStatus.AVAILABLE;
+        vehicle.StatusNote = null;
+        await _context.SaveChangesAsync();
+
+        return vehicle;
+    }
+
+    public async Task<Vehicle> ReactivateAsync(int id)
+    {
+        var vehicle = await _context.Vehicles.FindAsync(id)
+            ?? throw new NotFoundException($"Không tìm thấy xe với mã: {id}");
+
+        if (vehicle.Status != VehicleStatus.INACTIVE)
+        {
+            throw new InvalidStateException("Chỉ có thể mở lại hoạt động cho xe đang ở trạng thái Ngừng hoạt động");
+        }
+
+        vehicle.Status = VehicleStatus.AVAILABLE;
+        vehicle.StatusNote = null;
+        await _context.SaveChangesAsync();
+
+        return vehicle;
+    }
 }

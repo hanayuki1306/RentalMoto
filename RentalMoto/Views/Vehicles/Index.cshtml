@@ -6,6 +6,9 @@
     var currentType = ViewBag.TypeFilter as string;
     var currentBrand = ViewBag.BrandFilter as string;
     var pendingVehicleIds = ViewBag.PendingVehicleIds as HashSet<int> ?? new HashSet<int>();
+    bool isStaffOrManager = User.IsInRole("STAFF") || User.IsInRole("MANAGER");
+    bool isManager = User.IsInRole("MANAGER");
+    string returnStatusParam = currentStatus?.ToString() ?? "ALL";
 
     (string badge, string icon) StatusMeta(VehicleStatus s) => s switch
     {
@@ -155,6 +158,28 @@
                             <a asp-action="Rent" asp-route-id="@v.Id" class="btn btn-primary btn-sm px-3 text-nowrap ml-2">
                                 <i class="fas fa-calendar-check mr-1"></i>Đặt thuê
                             </a>
+                        }
+                        else if (v.Status == VehicleStatus.MAINTENANCE && isStaffOrManager)
+                        {
+                            <form asp-action="CompleteMaintenance" asp-route-id="@v.Id" method="post" class="d-inline ml-2">
+                                <input type="hidden" name="returnStatus" value="@returnStatusParam" />
+                                <button type="submit"
+                                        class="btn btn-success btn-sm px-2 text-nowrap"
+                                        onclick="return confirm('Xác nhận xe @v.LicensePlate đã bảo trì xong và đưa về trạng thái Sẵn sàng?');">
+                                    <i class="fas fa-check-circle mr-1"></i>Bảo trì xong
+                                </button>
+                            </form>
+                        }
+                        else if (v.Status == VehicleStatus.INACTIVE && isManager)
+                        {
+                            <form asp-action="Reactivate" asp-route-id="@v.Id" method="post" class="d-inline ml-2">
+                                <input type="hidden" name="returnStatus" value="@returnStatusParam" />
+                                <button type="submit"
+                                        class="btn btn-outline-success btn-sm px-2 text-nowrap"
+                                        onclick="return confirm('Xác nhận đưa xe @v.LicensePlate trở lại trạng thái Sẵn sàng?');">
+                                    <i class="fas fa-play-circle mr-1"></i>Mở lại xe
+                                </button>
+                            </form>
                         }
                     </div>
                 </div>

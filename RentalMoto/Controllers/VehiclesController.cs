@@ -141,6 +141,42 @@ public class VehiclesController : Controller
         }
     }
 
+    [Authorize(Roles = "MANAGER,STAFF")]
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> CompleteMaintenance(int id, string? returnStatus = null)
+    {
+        try
+        {
+            var vehicle = await _vehicleService.CompleteMaintenanceAsync(id);
+            TempData["SuccessMessage"] = $"Xe {vehicle.LicensePlate} đã hoàn tất bảo trì và chuyển về trạng thái Sẵn sàng.";
+        }
+        catch (Exception ex) when (ex is NotFoundException or InvalidStateException)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+        }
+
+        return RedirectToAction("Index", new { status = returnStatus ?? nameof(VehicleStatus.MAINTENANCE) });
+    }
+
+    [Authorize(Roles = "MANAGER")]
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Reactivate(int id, string? returnStatus = null)
+    {
+        try
+        {
+            var vehicle = await _vehicleService.ReactivateAsync(id);
+            TempData["SuccessMessage"] = $"Xe {vehicle.LicensePlate} đã được mở lại hoạt động (Sẵn sàng).";
+        }
+        catch (Exception ex) when (ex is NotFoundException or InvalidStateException)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+        }
+
+        return RedirectToAction("Index", new { status = returnStatus ?? nameof(VehicleStatus.INACTIVE) });
+    }
+
     private async Task BindCurrentCustomerAsync(CreateRentalRequestViewModel model)
     {
         string? fullName = User.FindFirst("FullName")?.Value;
