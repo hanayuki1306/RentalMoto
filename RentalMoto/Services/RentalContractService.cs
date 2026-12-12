@@ -4,6 +4,15 @@ using RentalMoto.Models;
 
 namespace RentalMoto.Services;
 
+public record ReturnCalculationResult(
+    decimal RentalFee,
+    decimal LateFee,
+    decimal DamageFee,
+    decimal TotalCharge,
+    decimal DepositAmount,
+    decimal AmountDue,
+    decimal RefundAmount);
+
 /// <summary>
 /// MODULE-02: Lap hop dong & thanh toan coc (UC-04).
 /// MODULE-03: Tra xe & tinh phi phat sinh (UC-05).
@@ -106,15 +115,15 @@ public class RentalContractService
         vehicle.Status = VehicleStatus.RENTED;
         request.Status = RequestStatus.CONFIRMED;
 
-        await _context.SaveChangesAsync();
-
+        // Gom Contract + Vehicle + Request + Payment trong cung 1 transaction SaveChangesAsync
         _context.Payments.Add(new Payment
         {
-            ContractId = contract.Id,
+            Contract = contract,
             Amount = depositAmount,
             PaymentType = PaymentType.DEPOSIT,
             PaymentMethod = "CASH",
         });
+
         await _context.SaveChangesAsync();
 
         return contract;
@@ -123,7 +132,7 @@ public class RentalContractService
     // ---------------------------------------------------------------
     // MODULE-03: Xu ly tra xe, tinh phi thue thuc te va phi tre han
     // ---------------------------------------------------------------
-    public async Task<(decimal rentalFee, decimal lateFee, decimal refundAmount)> ProcessReturnAsync(
+    public async Task<ReturnCalculationResult> ProcessReturnAsync(
         int contractId, DateTime actualReturnTime, decimal? damageFeeInput)
     {
         var contract = await _context.RentalContracts
@@ -142,14 +151,19 @@ public class RentalContractService
         }
 
         decimal damageFee = damageFeeInput ?? 0m;
+        if (damageFee < 0m)
+        {
+            throw new InvalidStateException("Phí hư hỏng không được âm");
+        }
+        if (damageFee > 0m && damageFee % 1000m != 0m)
+        {
+            throw new InvalidStateException("Phí hư hỏng phải là đơn vị hàng nghìn (chia hết cho 1,000 VND)");
+        }
 
         var (rentalFee, lateFee) = CalculateActualFees(contract, actualReturnTime);
-
-        decimal refundAmount = contract.DepositAmount - lateFee - damageFee;
-        if (refundAmount < 0)
-        {
-            refundAmount = 0;
-        }
+        decimal totalCharge = rentalFee + lateFee + damageFee;
+        decimal amountDue = Math.Max(0m, totalCharge - contract.DepositAmount);
+        decimal refundAmount = Math.Max(0m, contract.DepositAmount - totalCharge);
 
         contract.ActualReturnTime = actualReturnTime;
         contract.DamageFee = damageFee > 0 ? damageFee : null;
@@ -158,18 +172,38 @@ public class RentalContractService
         var vehicle = contract.Vehicle!;
         vehicle.Status = damageFee > 0 ? VehicleStatus.MAINTENANCE : VehicleStatus.AVAILABLE;
 
-        await _context.SaveChangesAsync();
-
-        _context.Payments.Add(new Payment
+        // Ghi nhan thanh toan quyet toan (FINAL) hoac hoan coc du (REFUND) trong cung 1 transaction
+        if (amountDue > 0m)
         {
-            ContractId = contract.Id,
-            Amount = refundAmount,
-            PaymentType = PaymentType.REFUND,
-            PaymentMethod = "CASH",
-        });
+            _context.Payments.Add(new Payment
+            {
+                Contract = contract,
+                Amount = amountDue,
+                PaymentType = PaymentType.FINAL,
+                PaymentMethod = "CASH",
+            });
+        }
+        else if (refundAmount > 0m)
+        {
+            _context.Payments.Add(new Payment
+            {
+                Contract = contract,
+                Amount = refundAmount,
+                PaymentType = PaymentType.REFUND,
+                PaymentMethod = "CASH",
+            });
+        }
+
         await _context.SaveChangesAsync();
 
-        return (rentalFee, lateFee, refundAmount);
+        return new ReturnCalculationResult(
+            RentalFee: rentalFee,
+            LateFee: lateFee,
+            DamageFee: damageFee,
+            TotalCharge: totalCharge,
+            DepositAmount: contract.DepositAmount,
+            AmountDue: amountDue,
+            RefundAmount: refundAmount);
     }
 
     private static (decimal rentalFee, decimal lateFee) CalculateActualFees(RentalContract contract, DateTime actualReturnTime)
@@ -226,13 +260,24 @@ public class RentalContractService
             ?? throw new NotFoundException($"Không tìm thấy hợp đồng với mã: {id}");
     }
 
-    public async Task<List<RentalContract>> FindAllAsync()
+    public async Task<List<RentalContract>> FindAllAsync(ContractStatus? status = null, int? customerId = null)
     {
-        return await _context.RentalContracts
+        var query = _context.RentalContracts
             .Include(c => c.Customer)
             .Include(c => c.Vehicle)
             .Include(c => c.Staff)
-            .OrderByDescending(c => c.Id)
-            .ToListAsync();
+            .AsQueryable();
+
+        if (status.HasValue)
+        {
+            query = query.Where(c => c.Status == status.Value);
+        }
+
+        if (customerId.HasValue)
+        {
+            query = query.Where(c => c.CustomerId == customerId.Value);
+        }
+
+        return await query.OrderByDescending(c => c.Id).ToListAsync();
     }
 }

@@ -16,17 +16,37 @@ public class RentalRequestsController : Controller
 {
     private readonly RentalRequestService _rentalRequestService;
     private readonly RentalContractService _rentalContractService;
+    private readonly CustomerService _customerService;
 
-    public RentalRequestsController(RentalRequestService rentalRequestService, RentalContractService rentalContractService)
+    public RentalRequestsController(
+        RentalRequestService rentalRequestService,
+        RentalContractService rentalContractService,
+        CustomerService customerService)
     {
         _rentalRequestService = rentalRequestService;
         _rentalContractService = rentalContractService;
+        _customerService = customerService;
     }
+
+    private bool IsStaffOrManager => User.IsInRole(nameof(Role.STAFF)) || User.IsInRole(nameof(Role.MANAGER));
 
     [HttpGet]
     public async Task<IActionResult> Index(RequestStatus? status = RequestStatus.PENDING)
     {
         ViewBag.StatusFilter = status;
+
+        if (!IsStaffOrManager)
+        {
+            var customerId = await ResolveCurrentCustomerIdAsync();
+            if (!customerId.HasValue)
+            {
+                return View(new List<RentalRequest>());
+            }
+
+            var ownRequests = await _rentalRequestService.FindByStatusAsync(status, customerId.Value);
+            return View(ownRequests);
+        }
+
         var requests = await _rentalRequestService.FindByStatusAsync(status);
         return View(requests);
     }
@@ -37,7 +57,13 @@ public class RentalRequestsController : Controller
     {
         try
         {
-            await _rentalRequestService.CancelAsync(id);
+            int? restrictToCustomerId = null;
+            if (!IsStaffOrManager)
+            {
+                restrictToCustomerId = await ResolveCurrentCustomerIdAsync() ?? -1;
+            }
+
+            await _rentalRequestService.CancelAsync(id, restrictToCustomerId);
             TempData["SuccessMessage"] = $"Đã hủy yêu cầu #{id}";
         }
         catch (Exception ex) when (ex is NotFoundException or InvalidStateException)
@@ -51,19 +77,33 @@ public class RentalRequestsController : Controller
     [HttpGet]
     public async Task<IActionResult> CreateContract(int id)
     {
-        var request = await _rentalRequestService.GetByIdAsync(id);
-        var estimate = RentalContractService.CalculateEstimate(
-            request.Vehicle!, request.RentalType, request.RequestedStart, request.RequestedEnd);
-
-        var model = new CreateContractViewModel
+        try
         {
-            RequestId = request.Id,
-            CustomerName = request.Customer!.FullName,
-            VehicleLicensePlate = request.Vehicle!.LicensePlate,
-            RentalType = request.RentalType,
-            EstimatedTotalFee = estimate.totalFee,
-        };
-        return View(model);
+            var request = await _rentalRequestService.GetByIdAsync(id);
+            if (request.Status != RequestStatus.PENDING)
+            {
+                TempData["ErrorMessage"] = $"Yêu cầu #{id} không còn ở trạng thái Chờ xác nhận.";
+                return RedirectToAction("Index");
+            }
+
+            var estimate = RentalContractService.CalculateEstimate(
+                request.Vehicle!, request.RentalType, request.RequestedStart, request.RequestedEnd);
+
+            var model = new CreateContractViewModel
+            {
+                RequestId = request.Id,
+                CustomerName = request.Customer!.FullName,
+                VehicleLicensePlate = request.Vehicle!.LicensePlate,
+                RentalType = request.RentalType,
+                EstimatedTotalFee = estimate.totalFee,
+            };
+            return View(model);
+        }
+        catch (NotFoundException ex)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+            return RedirectToAction("Index");
+        }
     }
 
     [Authorize(Roles = "MANAGER,STAFF")]
@@ -73,6 +113,7 @@ public class RentalRequestsController : Controller
     {
         if (!ModelState.IsValid)
         {
+            await PopulateRequestHeaderAsync(model);
             return View(model);
         }
 
@@ -82,12 +123,44 @@ public class RentalRequestsController : Controller
         {
             var contract = await _rentalContractService.CreateContractAsync(model.RequestId, staffId, model.DepositAmount!.Value);
             TempData["SuccessMessage"] = $"Đã lập hợp đồng #{contract.Id}. Xe chuyển trạng thái Đang thuê.";
-            return RedirectToAction("Index");
+            return RedirectToAction("Index", "Contracts");
         }
         catch (Exception ex) when (ex is NotFoundException or InvalidStateException)
         {
             ModelState.AddModelError(string.Empty, ex.Message);
+            await PopulateRequestHeaderAsync(model);
             return View(model);
+        }
+    }
+
+    private async Task<int?> ResolveCurrentCustomerIdAsync()
+    {
+        string? fullName = User.FindFirst("FullName")?.Value;
+        if (string.IsNullOrWhiteSpace(fullName))
+        {
+            return null;
+        }
+
+        var customer = await _customerService.FindByFullNameAsync(fullName);
+        return customer?.Id;
+    }
+
+    private async Task PopulateRequestHeaderAsync(CreateContractViewModel model)
+    {
+        try
+        {
+            var request = await _rentalRequestService.GetByIdAsync(model.RequestId);
+            var estimate = RentalContractService.CalculateEstimate(
+                request.Vehicle!, request.RentalType, request.RequestedStart, request.RequestedEnd);
+
+            model.CustomerName = request.Customer!.FullName;
+            model.VehicleLicensePlate = request.Vehicle!.LicensePlate;
+            model.RentalType = request.RentalType;
+            model.EstimatedTotalFee = estimate.totalFee;
+        }
+        catch (NotFoundException)
+        {
+            // Giu nguyen du lieu hien tai de hien thi loi
         }
     }
 }

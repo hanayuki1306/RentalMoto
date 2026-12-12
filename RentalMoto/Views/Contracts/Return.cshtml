@@ -1,24 +1,45 @@
 @model RentalMoto.ViewModels.ReturnVehicleViewModel
+@using RentalMoto.Models
 @{
     ViewData["Title"] = "Ghi nhận trả xe";
 }
 
 <h3 class="font-weight-bold mb-3"><i class="fas fa-undo text-primary mr-2"></i>Ghi nhận trả xe</h3>
 
-<div class="card shadow-sm border-0" style="max-width: 560px;">
-    <div class="card-header bg-white border-0 pt-3">
-        <span class="text-muted">Hợp đồng #@Model.ContractId</span>
-        <div class="d-flex justify-content-between mt-1">
+<div class="card shadow-sm border-0" style="max-width: 600px;">
+    <div class="card-header bg-white border-bottom pt-3 pb-3">
+        <div class="d-flex justify-content-between align-items-center">
+            <span class="text-muted">Hợp đồng #@Model.ContractId</span>
+            <span class="badge @(Model.RentalType == RentalType.HOURLY ? "badge-info" : "badge-primary")">
+                @(Model.RentalType == RentalType.HOURLY ? "Thuê theo giờ" : "Thuê theo ngày")
+            </span>
+        </div>
+        <div class="d-flex justify-content-between mt-2">
             <div><i class="fas fa-user-circle text-muted mr-1"></i><b>@Model.CustomerName</b></div>
             <div><i class="fas fa-motorcycle text-muted mr-1"></i><b>@Model.VehicleLicensePlate</b></div>
+        </div>
+        <div class="row small text-muted mt-2 pt-2 border-top">
+            <div class="col-sm-6 mb-1">
+                <i class="fas fa-calendar-plus mr-1"></i>Nhận xe: <strong class="text-dark">@Model.StartTime.ToString("dd/MM/yyyy HH:mm")</strong>
+            </div>
+            <div class="col-sm-6 mb-1">
+                <i class="fas fa-calendar-minus mr-1"></i>Hẹn trả: <strong class="text-dark">@Model.EndTime.ToString("dd/MM/yyyy HH:mm")</strong>
+            </div>
+            <div class="col-12 mt-1">
+                <i class="fas fa-coins mr-1 text-success"></i>Tiền cọc đã thu: <strong class="text-success">@Model.DepositAmount.ToString("N0") VND</strong>
+            </div>
         </div>
     </div>
     <div class="card-body">
         <form asp-controller="Contracts" asp-action="Return" method="post">
-            <div asp-validation-summary="ModelOnly" class="text-danger mb-2"></div>
+            <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2 small" style="@(ViewData.ModelState.ErrorCount > 0 && ViewData.ModelState[string.Empty]?.Errors.Count > 0 ? "" : "display:none;")"></div>
             <input type="hidden" asp-for="ContractId" />
             <input type="hidden" asp-for="CustomerName" />
             <input type="hidden" asp-for="VehicleLicensePlate" />
+            <input type="hidden" asp-for="RentalType" />
+            <input type="hidden" asp-for="StartTime" />
+            <input type="hidden" asp-for="EndTime" />
+            <input type="hidden" asp-for="DepositAmount" />
             <input type="hidden" asp-for="DamageFee" id="DamageFee" />
 
             <div class="form-group">
@@ -43,13 +64,15 @@
                            data-target="#DamageFee"
                            data-preview="#damageFeePreview"
                            data-error="#damageFeeError"
-                           data-required="false" />
+                           data-required="false"
+                           data-step="1000" />
                     <div class="input-group-append"><span class="input-group-text font-weight-bold">VND</span></div>
                 </div>
                 <div class="d-flex justify-content-between mt-1">
                     <span asp-validation-for="DamageFee" id="damageFeeError" class="text-danger small"></span>
-                    <small id="damageFeePreview" class="text-primary font-weight-bold"></small>
+                    <small id="damageFeePreview" class="text-primary font-weight-bold text-nowrap ml-2"></small>
                 </div>
+                <small class="form-text text-muted">Nếu xe có hư hỏng, nhập theo đơn vị hàng nghìn (chia hết cho 1,000 VND). Xe sẽ tự chuyển sang trạng thái Bảo trì.</small>
             </div>
 
             <div class="mt-4">
