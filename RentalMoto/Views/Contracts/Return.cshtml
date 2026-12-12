@@ -1,51 +1,222 @@
 @model RentalMoto.ViewModels.ReturnVehicleViewModel
+@using RentalMoto.Models
 @{
     ViewData["Title"] = "Ghi nhận trả xe";
+    bool hasDamageFee = Model.DamageFee.HasValue && Model.DamageFee.Value > 0m;
 }
 
 <h3 class="font-weight-bold mb-3"><i class="fas fa-undo text-primary mr-2"></i>Ghi nhận trả xe</h3>
 
-<div class="card shadow-sm border-0" style="max-width: 560px;">
-    <div class="card-header bg-white border-0 pt-3">
-        <span class="text-muted">Hợp đồng #@Model.ContractId</span>
-        <div class="d-flex justify-content-between mt-1">
+<div class="card shadow-sm border-0" style="max-width: 640px;">
+    <div class="card-header bg-white border-bottom pt-3 pb-3">
+        <div class="d-flex justify-content-between align-items-center">
+            <span class="text-muted">Hợp đồng #@Model.ContractId</span>
+            <span class="badge @(Model.RentalType == RentalType.HOURLY ? "badge-info" : "badge-primary")">
+                @(Model.RentalType == RentalType.HOURLY ? "Thuê theo giờ" : "Thuê theo ngày")
+            </span>
+        </div>
+        <div class="d-flex justify-content-between mt-2">
             <div><i class="fas fa-user-circle text-muted mr-1"></i><b>@Model.CustomerName</b></div>
             <div><i class="fas fa-motorcycle text-muted mr-1"></i><b>@Model.VehicleLicensePlate</b></div>
         </div>
+        <div class="row small text-muted mt-2 pt-2 border-top">
+            <div class="col-sm-6 mb-1">
+                <i class="fas fa-calendar-plus mr-1"></i>Nhận xe: <strong class="text-dark">@Model.StartTime.ToString("dd/MM/yyyy HH:mm")</strong>
+            </div>
+            <div class="col-sm-6 mb-1">
+                <i class="fas fa-calendar-minus mr-1"></i>Hẹn trả: <strong class="text-dark">@Model.EndTime.ToString("dd/MM/yyyy HH:mm")</strong>
+            </div>
+            <div class="col-12 mt-1">
+                <i class="fas fa-coins mr-1 text-success"></i>Tiền cọc đã thu: <strong class="text-success">@Model.DepositAmount.ToString("N0") VND</strong>
+            </div>
+        </div>
     </div>
     <div class="card-body">
-        <form asp-controller="Contracts" asp-action="Return" method="post">
-            <div asp-validation-summary="ModelOnly" class="text-danger mb-2"></div>
+        <form id="returnVehicleForm" asp-controller="Contracts" asp-action="Return" method="post">
+            <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2 small" style="@(ViewData.ModelState.ErrorCount > 0 && ViewData.ModelState[string.Empty]?.Errors.Count > 0 ? "" : "display:none;")"></div>
             <input type="hidden" asp-for="ContractId" />
             <input type="hidden" asp-for="CustomerName" />
             <input type="hidden" asp-for="VehicleLicensePlate" />
+            <input type="hidden" asp-for="RentalType" />
+            <input type="hidden" asp-for="StartTime" />
+            <input type="hidden" asp-for="EndTime" />
+            <input type="hidden" asp-for="DepositAmount" />
+            <input type="hidden" asp-for="DamageFee" id="DamageFee" />
 
             <div class="form-group">
                 <label asp-for="ActualReturnTime" class="font-weight-bold text-muted small"></label>
                 <div class="input-group">
                     <div class="input-group-prepend"><span class="input-group-text"><i class="fas fa-clock"></i></span></div>
-                    <input asp-for="ActualReturnTime" class="form-control" type="datetime-local" />
+                    <input asp-for="ActualReturnTime" asp-format="{0:yyyy-MM-ddTHH:mm}" class="form-control" type="datetime-local" />
                 </div>
                 <span asp-validation-for="ActualReturnTime" class="text-danger small"></span>
             </div>
+
             <div class="form-group">
-                <label asp-for="DamageFee" class="font-weight-bold text-muted small"></label>
+                <label for="DamageFeeDisplay" class="font-weight-bold text-muted small">Phí bồi thường hư hại (nếu có, VND)</label>
                 <div class="input-group">
                     <div class="input-group-prepend"><span class="input-group-text"><i class="fas fa-tools"></i></span></div>
-                    <input asp-for="DamageFee" class="form-control" placeholder="Để trống nếu xe không hư hỏng" />
-                    <div class="input-group-append"><span class="input-group-text">đ</span></div>
+                    <input type="text"
+                           id="DamageFeeDisplay"
+                           class="form-control js-money-input"
+                           inputmode="numeric"
+                           autocomplete="off"
+                           placeholder="Để trống nếu xe không hư hại (VD: 150,000)"
+                           data-target="#DamageFee"
+                           data-preview="#damageFeePreview"
+                           data-error="#damageFeeError"
+                           data-required="false"
+                           data-step="1000" />
+                    <div class="input-group-append"><span class="input-group-text font-weight-bold">VND</span></div>
                 </div>
-                <span asp-validation-for="DamageFee" class="text-danger small"></span>
+                <div class="d-flex justify-content-between mt-1">
+                    <span asp-validation-for="DamageFee" id="damageFeeError" class="text-danger small"></span>
+                    <small id="damageFeePreview" class="text-primary font-weight-bold text-nowrap ml-2"></small>
+                </div>
+                <small class="form-text text-muted">Nhập theo đơn vị hàng nghìn (chia hết cho 1,000 VND). Nếu để trống, xe tự chuyển về trạng thái <strong>Sẵn sàng</strong>.</small>
+            </div>
+
+            <!-- ============ KHOI XU LY XE HU HAI (CHI HIEN KHI PHI HU HAI > 0) ============ -->
+            <div id="damageHandlingBox" class="card border-warning bg-light mb-3 @(hasDamageFee ? "" : "d-none")">
+                <div class="card-body py-3">
+                    <h6 class="font-weight-bold text-dark mb-2">
+                        <i class="fas fa-exclamation-triangle text-warning mr-1"></i>Xử lý tình trạng xe hư hại
+                    </h6>
+
+                    <div class="form-group mb-3">
+                        <label class="font-weight-bold text-muted small d-block mb-2">
+                            Chuyển trạng thái xe sang <span class="text-danger">*</span>
+                        </label>
+                        <div class="row">
+                            <div class="col-sm-6 mb-2 mb-sm-0">
+                                <label class="damage-status-option card border mb-0 p-2 px-3 @(Model.PostReturnVehicleStatus == VehicleStatus.MAINTENANCE ? "active" : "")" for="statusMaintenance">
+                                    <div class="d-flex align-items-start">
+                                        <input type="radio"
+                                               id="statusMaintenance"
+                                               name="PostReturnVehicleStatus"
+                                               value="@VehicleStatus.MAINTENANCE"
+                                               class="mt-1 mr-2"
+                                               @(Model.PostReturnVehicleStatus == VehicleStatus.MAINTENANCE ? "checked" : "") />
+                                        <div>
+                                            <div class="font-weight-bold text-dark"><i class="fas fa-tools text-secondary mr-1"></i>Bảo trì</div>
+                                            <div class="small text-muted">Sửa chữa xong sẽ cho thuê lại</div>
+                                        </div>
+                                    </div>
+                                </label>
+                            </div>
+                            <div class="col-sm-6">
+                                <label class="damage-status-option card border mb-0 p-2 px-3 @(Model.PostReturnVehicleStatus == VehicleStatus.INACTIVE ? "active" : "")" for="statusInactive">
+                                    <div class="d-flex align-items-start">
+                                        <input type="radio"
+                                               id="statusInactive"
+                                               name="PostReturnVehicleStatus"
+                                               value="@VehicleStatus.INACTIVE"
+                                               class="mt-1 mr-2"
+                                               @(Model.PostReturnVehicleStatus == VehicleStatus.INACTIVE ? "checked" : "") />
+                                        <div>
+                                            <div class="font-weight-bold text-dark"><i class="fas fa-ban text-danger mr-1"></i>Ngừng hoạt động</div>
+                                            <div class="small text-muted">Hư hại nặng, ngưng sử dụng xe</div>
+                                        </div>
+                                    </div>
+                                </label>
+                            </div>
+                        </div>
+                        <span asp-validation-for="PostReturnVehicleStatus" class="text-danger small d-block mt-1"></span>
+                    </div>
+
+                    <div class="form-group mb-0">
+                        <div class="d-flex justify-content-between">
+                            <label asp-for="DamageReason" class="font-weight-bold text-muted small">
+                                Lý do / Mô tả hư hại <span class="text-danger">*</span>
+                            </label>
+                            <small class="text-muted"><span id="damageReasonCount">@((Model.DamageReason ?? "").Length)</span> / 500 ký tự</small>
+                        </div>
+                        <textarea asp-for="DamageReason"
+                                  id="DamageReason"
+                                  class="form-control"
+                                  rows="3"
+                                  maxlength="500"
+                                  placeholder="Mô tả chi tiết tình trạng hư hại (VD: Vỡ yếm phải, gãy gương chiếu hậu do va quẹt...)"></textarea>
+                        <span asp-validation-for="DamageReason" id="damageReasonError" class="text-danger small d-block mt-1"></span>
+                    </div>
+                </div>
             </div>
 
             <div class="mt-4">
-                <button type="submit" class="btn btn-primary px-4"><i class="fas fa-check mr-1"></i>Xác nhận trả xe</button>
+                <button type="submit" class="btn btn-primary px-4"><i class="fas fa-arrow-right mr-1"></i>Ghi nhận trả xe &amp; Sang thanh toán</button>
                 <a asp-action="Index" class="btn btn-outline-secondary px-4">Hủy</a>
             </div>
         </form>
     </div>
 </div>
 
+<style>
+    .damage-status-option {
+        cursor: pointer;
+        transition: border-color .15s ease, background-color .15s ease;
+    }
+    .damage-status-option.active {
+        border-color: #ffc107 !important;
+        background-color: #fffbeb;
+    }
+</style>
+
 @section Scripts {
     @{ await Html.RenderPartialAsync("_ValidationScriptsPartial"); }
+    <script>
+        (function () {
+            const $damageFeeHidden = $('#DamageFee');
+            const $damageFeeDisplay = $('#DamageFeeDisplay');
+            const $damageBox = $('#damageHandlingBox');
+            const $damageReason = $('#DamageReason');
+            const $damageReasonError = $('#damageReasonError');
+            const $damageReasonCount = $('#damageReasonCount');
+
+            function getDamageAmount() {
+                const raw = ($damageFeeHidden.val() || $damageFeeDisplay.val() || '').replace(/\D/g, '');
+                return raw ? parseInt(raw, 10) : 0;
+            }
+
+            function syncDamageBox() {
+                const amount = getDamageAmount();
+                if (amount > 0) {
+                    $damageBox.removeClass('d-none');
+                } else {
+                    $damageBox.addClass('d-none');
+                    $damageReasonError.text('');
+                    $damageReason.removeClass('is-invalid');
+                }
+            }
+
+            function syncRadioCards() {
+                $('.damage-status-option').removeClass('active');
+                $('input[name="PostReturnVehicleStatus"]:checked').closest('.damage-status-option').addClass('active');
+            }
+
+            $damageFeeDisplay.on('input change blur', syncDamageBox);
+            $('input[name="PostReturnVehicleStatus"]').on('change', syncRadioCards);
+
+            $damageReason.on('input', function () {
+                const val = $(this).val() || '';
+                $damageReasonCount.text(val.length);
+                if (val.trim()) {
+                    $damageReasonError.text('');
+                    $damageReason.removeClass('is-invalid');
+                }
+            });
+
+            $('#returnVehicleForm').on('submit', function (e) {
+                const amount = getDamageAmount();
+                if (amount > 0 && !$damageReason.val().trim()) {
+                    e.preventDefault();
+                    $damageBox.removeClass('d-none');
+                    $damageReasonError.text('Vui lòng nhập lý do hư hại khi có thu phí bồi thường.');
+                    $damageReason.addClass('is-invalid').focus();
+                }
+            });
+
+            syncDamageBox();
+            syncRadioCards();
+        })();
+    </script>
 }

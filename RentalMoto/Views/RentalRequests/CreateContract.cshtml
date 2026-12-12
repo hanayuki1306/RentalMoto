@@ -1,33 +1,84 @@
 @model RentalMoto.ViewModels.CreateContractViewModel
+@using RentalMoto.Models
 @{
     ViewData["Title"] = "Lập hợp đồng";
+    long maxDeposit = (long)Math.Floor(Model.EstimatedTotalFee);
+    long preset30 = maxDeposit >= 1000 ? Math.Max(1000, (long)Math.Floor(maxDeposit * 0.3 / 1000.0) * 1000) : 0;
+    long preset50 = maxDeposit >= 1000 ? Math.Max(1000, (long)Math.Floor(maxDeposit * 0.5 / 1000.0) * 1000) : 0;
+    long preset100 = maxDeposit >= 1000 ? (long)Math.Floor(maxDeposit / 1000.0) * 1000 : 0;
 }
 
 <h3 class="font-weight-bold mb-3"><i class="fas fa-file-signature text-primary mr-2"></i>Lập hợp đồng</h3>
 
-<div class="card shadow-sm border-0" style="max-width: 560px;">
-    <div class="card-header bg-white border-0 pt-3">
-        <span class="text-muted">Yêu cầu đặt thuê #@Model.RequestId</span>
-        <div class="d-flex justify-content-between mt-1">
-            <div><i class="fas fa-user-circle text-muted mr-1"></i><b>@Model.CustomerName</b></div>
+<div class="card shadow-sm border-0" style="max-width: 580px;">
+    <div class="card-header bg-white border-bottom pt-3 pb-3">
+        <div class="d-flex justify-content-between align-items-center">
+            <span class="text-muted">Yêu cầu đặt thuê #@Model.RequestId</span>
+            <span class="badge @(Model.RentalType == RentalType.HOURLY ? "badge-info" : "badge-primary")">
+                @(Model.RentalType == RentalType.HOURLY ? "Thuê theo giờ" : "Thuê theo ngày")
+            </span>
+        </div>
+        <div class="d-flex justify-content-between mt-2 flex-wrap">
+            <div class="mr-3"><i class="fas fa-user-circle text-muted mr-1"></i><b>@Model.CustomerName</b></div>
             <div><i class="fas fa-motorcycle text-muted mr-1"></i><b>@Model.VehicleLicensePlate</b></div>
         </div>
+        @if (Model.EstimatedTotalFee > 0)
+        {
+            <div class="mt-2 small text-muted">
+                Tiền thuê dự kiến (tối đa được cọc): <strong class="text-primary">@Model.EstimatedTotalFee.ToString("N0") VND</strong>
+            </div>
+        }
     </div>
     <div class="card-body">
         <form asp-controller="RentalRequests" asp-action="CreateContract" method="post">
-            <div asp-validation-summary="ModelOnly" class="text-danger mb-2"></div>
+            <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2 small" style="@(ViewData.ModelState.ErrorCount > 0 && ViewData.ModelState[string.Empty]?.Errors.Count > 0 ? "" : "display:none;")"></div>
             <input type="hidden" asp-for="RequestId" />
             <input type="hidden" asp-for="CustomerName" />
             <input type="hidden" asp-for="VehicleLicensePlate" />
+            <input type="hidden" asp-for="RentalType" />
+            <input type="hidden" asp-for="EstimatedTotalFee" />
+            <input type="hidden" asp-for="DepositAmount" id="DepositAmount" />
 
             <div class="form-group">
-                <label asp-for="DepositAmount" class="font-weight-bold text-muted small"></label>
+                <div class="d-flex justify-content-between align-items-center mb-1 flex-wrap">
+                    <label for="DepositAmountDisplay" class="font-weight-bold text-muted small mb-0">
+                        Số tiền đặt cọc (VND) <span class="text-danger">*</span>
+                    </label>
+                    @if (preset100 >= 1000)
+                    {
+                        <div class="btn-group btn-group-sm mt-1 mt-sm-0">
+                            <button type="button" class="btn btn-outline-primary py-0 px-2 js-deposit-preset" data-amount="@preset30">30%</button>
+                            <button type="button" class="btn btn-outline-primary py-0 px-2 js-deposit-preset" data-amount="@preset50">50%</button>
+                            <button type="button" class="btn btn-outline-primary py-0 px-2 js-deposit-preset" data-amount="@preset100">100%</button>
+                        </div>
+                    }
+                </div>
                 <div class="input-group">
                     <div class="input-group-prepend"><span class="input-group-text"><i class="fas fa-coins"></i></span></div>
-                    <input asp-for="DepositAmount" class="form-control" />
-                    <div class="input-group-append"><span class="input-group-text">đ</span></div>
+                    <input type="text"
+                           id="DepositAmountDisplay"
+                           class="form-control js-money-input"
+                           inputmode="numeric"
+                           autocomplete="off"
+                           placeholder="Nhập số tiền đặt cọc (tối đa @Model.EstimatedTotalFee.ToString("N0"))"
+                           data-target="#DepositAmount"
+                           data-preview="#depositPreview"
+                           data-error="#depositError"
+                           data-required="true"
+                           data-required-msg="Số tiền đặt cọc không được để trống"
+                           data-min="1000"
+                           data-max="@(maxDeposit > 0 ? maxDeposit.ToString() : "")"
+                           data-max-msg="Số tiền đặt cọc không được vượt quá tiền thuê dự kiến (@Model.EstimatedTotalFee.ToString("N0") VND)."
+                           data-step="1000" />
+                    <div class="input-group-append"><span class="input-group-text font-weight-bold">VND</span></div>
                 </div>
-                <span asp-validation-for="DepositAmount" class="text-danger small"></span>
+                <div class="d-flex justify-content-between mt-1">
+                    <span asp-validation-for="DepositAmount" id="depositError" class="text-danger small"></span>
+                    <small id="depositPreview" class="text-primary font-weight-bold text-nowrap ml-2"></small>
+                </div>
+                <small class="form-text text-muted">
+                    Tối thiểu <strong>1,000 VND</strong>, tối đa <strong>@Model.EstimatedTotalFee.ToString("N0") VND</strong> và phải là đơn vị hàng nghìn (chia hết cho 1,000).
+                </small>
             </div>
 
             <div class="mt-4">
@@ -40,4 +91,18 @@
 
 @section Scripts {
     @{ await Html.RenderPartialAsync("_ValidationScriptsPartial"); }
+    <script>
+        (function () {
+            document.querySelectorAll('.js-deposit-preset').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    const amount = btn.getAttribute('data-amount') || '';
+                    const input = document.getElementById('DepositAmountDisplay');
+                    if (input && amount) {
+                        input.value = amount;
+                        input.dispatchEvent(new Event('input', { bubbles: true }));
+                    }
+                });
+            });
+        })();
+    </script>
 }

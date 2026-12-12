@@ -9,15 +9,15 @@ public class Customer
     [Required, MaxLength(100)]
     public string FullName { get; set; } = string.Empty;
 
-    [MaxLength(20)]
-    public string? IdCardNo { get; set; }
+    [Required, MaxLength(20)]
+    public string IdCardNo { get; set; } = string.Empty;
 
     [MaxLength(20)]
     public string? DrivingLicenseNo { get; set; }
 
-    [Required, MaxLength(20)]
-    public string Phone { get; set; } = string.Empty;
+    [MaxLength(20)]
+    public string? Phone { get; set; }
 
-    [MaxLength(255)]
+    [MaxLength(250)]
     public string? Address { get; set; }
 }

@@ -30,7 +30,7 @@
                     <span class="text-muted">
                         <i class="fas fa-user-circle mr-1"></i>
                         @User.FindFirst("FullName")?.Value
-                        <span class="badge badge-info ml-1">@User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value</span>
+                        <span class="badge badge-info ml-1">@RentalMoto.Models.EnumExtensions.RoleToVietnamese(User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value)</span>
                     </span>
                 </li>
                 <li class="nav-item">

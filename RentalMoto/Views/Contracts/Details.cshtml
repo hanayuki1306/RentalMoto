@@ -1,0 +1,398 @@
+@model RentalMoto.ViewModels.ContractDetailsViewModel
+@using RentalMoto.Models
+@{
+    var c = Model.Contract;
+    ViewData["Title"] = $"Chi tiết hợp đồng #{c.Id}";
+    bool isStaffOrManager = User.IsInRole("STAFF") || User.IsInRole("MANAGER");
+
+    (string badge, string icon) contractMeta = c.Status switch
+    {
+        ContractStatus.ACTIVE => ("badge-primary", "fa-play-circle"),
+        ContractStatus.PENDING_PAYMENT => ("badge-warning", "fa-clock"),
+        ContractStatus.COMPLETED => ("badge-success", "fa-check-circle"),
+        _ => ("badge-danger", "fa-exclamation-circle"),
+    };
+
+    (string badge, string icon) VehicleStatusMeta(VehicleStatus s) => s switch
+    {
+        VehicleStatus.AVAILABLE => ("badge-success", "fa-check-circle"),
+        VehicleStatus.RENTED => ("badge-warning", "fa-clock"),
+        VehicleStatus.MAINTENANCE => ("badge-secondary", "fa-tools"),
+        _ => ("badge-dark", "fa-ban"),
+    };
+
+    (string badge, string icon) PaymentTypeMeta(PaymentType t) => t switch
+    {
+        PaymentType.DEPOSIT => ("badge-info", "fa-coins"),
+        PaymentType.FINAL => ("badge-success", "fa-hand-holding-usd"),
+        PaymentType.REFUND => ("badge-warning", "fa-undo"),
+        PaymentType.DAMAGE => ("badge-danger", "fa-tools"),
+        _ => ("badge-secondary", "fa-receipt"),
+    };
+
+    (string badge, string icon) currentVehicleMeta = c.Vehicle != null ? VehicleStatusMeta(c.Vehicle.Status) : ("badge-secondary", "fa-motorcycle");
+}
+
+<!-- ============ TIEU DE & HANH DONG ============ -->
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap">
+    <div class="mb-2 mb-sm-0">
+        <div class="d-flex align-items-center flex-wrap">
+            <h3 class="font-weight-bold mb-0 mr-2">
+                <i class="fas fa-file-contract text-primary mr-2"></i>Hợp đồng #@c.Id
+            </h3>
+            <span class="badge @contractMeta.badge mr-2 py-1 px-2">
+                <i class="fas @contractMeta.icon mr-1"></i>@c.Status.ToVietnamese()
+            </span>
+            <span class="badge @(c.RentalType == RentalType.HOURLY ? "badge-info" : "badge-primary") py-1 px-2">
+                Thuê @c.RentalType.ToVietnamese().ToLower()
+            </span>
+        </div>
+        <div class="text-muted small mt-1">
+            Từ yêu cầu <strong>#@c.RequestId</strong>
+            <span class="mx-1">&bull;</span>
+            Nhân viên lập: <strong>@(c.Staff?.FullName ?? "—")</strong>
+        </div>
+    </div>
+
+    <div class="d-print-none">
+        @if (isStaffOrManager && c.Status == ContractStatus.ACTIVE)
+        {
+            <a asp-action="Return" asp-route-id="@c.Id" class="btn btn-primary btn-sm mr-1">
+                <i class="fas fa-undo mr-1"></i>Ghi nhận trả xe
+            </a>
+        }
+        else if (isStaffOrManager && c.Status == ContractStatus.PENDING_PAYMENT)
+        {
+            <a asp-action="ConfirmPayment" asp-route-id="@c.Id" class="btn btn-success btn-sm mr-1">
+                <i class="fas fa-cash-register mr-1"></i>Xác nhận thanh toán
+            </a>
+        }
+        <button type="button" class="btn btn-outline-secondary btn-sm mr-1" onclick="window.print()">
+            <i class="fas fa-print mr-1"></i>In hợp đồng
+        </button>
+        <a asp-action="Index" class="btn btn-outline-secondary btn-sm">
+            <i class="fas fa-arrow-left mr-1"></i>Danh sách
+        </a>
+    </div>
+</div>
+
+@if (c.Status == ContractStatus.PENDING_PAYMENT)
+{
+    <div class="alert alert-warning d-flex justify-content-between align-items-center flex-wrap py-2 px-3 mb-3">
+        <div class="small text-dark">
+            <i class="fas fa-exclamation-circle mr-1"></i>
+            Xe đã được trả lúc <strong>@c.ActualReturnTime?.ToString("dd/MM/yyyy HH:mm")</strong> nhưng hợp đồng <strong>chưa hoàn tất</strong> vì chưa xác nhận thanh toán.
+        </div>
+        @if (isStaffOrManager)
+        {
+            <a asp-action="ConfirmPayment" asp-route-id="@c.Id" class="btn btn-success btn-sm mt-2 mt-sm-0">
+                <i class="fas fa-check-circle mr-1"></i>Xác nhận thanh toán ngay
+            </a>
+        }
+    </div>
+}
+
+<!-- ============ TACH RO 2 KHOAN CHINH (DICH VU THUE & HU HAI) ============ -->
+<div class="row mb-3">
+    <!-- Khoan 1: Tien coc & Tong tien dich vu thue -->
+    <div class="col-lg-6 mb-3 mb-lg-0">
+        <div class="card shadow-sm border-0 h-100" style="border-top: 3px solid #007bff !important;">
+            <div class="card-header bg-white border-bottom py-2 d-flex justify-content-between align-items-center">
+                <h6 class="font-weight-bold mb-0 text-primary">
+                    <i class="fas fa-motorcycle mr-2"></i>1. Tiền cọc &amp; Dịch vụ thuê xe
+                </h6>
+                <span class="badge badge-light border text-muted">
+                    @(Model.IsServiceActual ? "Thực tế" : "Dự kiến")
+                </span>
+            </div>
+            <div class="card-body py-3">
+                <div class="d-flex justify-content-between py-1 border-bottom">
+                    <span class="text-muted small">Tiền thuê @(Model.IsServiceActual ? "thực tế" : "dự kiến")</span>
+                    <span class="font-weight-bold">@Model.ServiceRentalFee.ToString("N0") VND</span>
+                </div>
+                <div class="d-flex justify-content-between py-1 border-bottom">
+                    <span class="text-muted small">Phí trễ hạn / quá khung giờ</span>
+                    <span class="font-weight-bold @(Model.ServiceLateFee > 0 ? "text-danger" : "")">@Model.ServiceLateFee.ToString("N0") VND</span>
+                </div>
+                <div class="d-flex justify-content-between py-2 border-bottom bg-light px-2">
+                    <span class="font-weight-bold text-dark">Tổng tiền dịch vụ thuê</span>
+                    <strong class="text-primary">@Model.ServiceTotalFee.ToString("N0") VND</strong>
+                </div>
+                <div class="d-flex justify-content-between py-1 border-bottom">
+                    <span class="text-muted small">Tiền cọc đã thu</span>
+                    <strong class="text-success">@Model.DepositAmount.ToString("N0") VND</strong>
+                </div>
+                <div class="d-flex justify-content-between pt-2">
+                    @if (c.Status == ContractStatus.COMPLETED)
+                    {
+                        <span class="small font-weight-bold text-dark">Thực thu dịch vụ (sau hoàn cọc)</span>
+                        <strong class="text-success">@Model.ServiceNetCollected.ToString("N0") VND</strong>
+                    }
+                    else if (Model.ServiceBalanceDue > 0)
+                    {
+                        <span class="small font-weight-bold text-danger">Còn phải thu (phần dịch vụ)</span>
+                        <strong class="text-danger">@Model.ServiceBalanceDue.ToString("N0") VND</strong>
+                    }
+                    else if (Model.ServiceBalanceRefund > 0)
+                    {
+                        <span class="small font-weight-bold text-success">Tiền cọc dư (phần dịch vụ)</span>
+                        <strong class="text-success">@Model.ServiceBalanceRefund.ToString("N0") VND</strong>
+                    }
+                    else
+                    {
+                        <span class="small font-weight-bold text-primary">Cân đối dịch vụ</span>
+                        <strong class="text-primary">Đã đủ (0 VND)</strong>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Khoan 2: Tien tra cho hu hai -->
+    <div class="col-lg-6">
+        <div class="card shadow-sm border-0 h-100" style="border-top: 3px solid @(Model.DamageFee > 0 ? "#dc3545" : "#6c757d") !important;">
+            <div class="card-header bg-white border-bottom py-2 d-flex justify-content-between align-items-center">
+                <h6 class="font-weight-bold mb-0 @(Model.DamageFee > 0 ? "text-danger" : "text-secondary")">
+                    <i class="fas fa-tools mr-2"></i>2. Tiền trả cho hư hại
+                </h6>
+                @if (Model.DamageFee > 0)
+                {
+                    if (Model.IsDamagePaid)
+                    {
+                        <span class="badge badge-success"><i class="fas fa-check mr-1"></i>Đã thanh toán</span>
+                    }
+                    else
+                    {
+                        <span class="badge badge-warning"><i class="fas fa-clock mr-1"></i>Chờ thanh toán</span>
+                    }
+                }
+                else
+                {
+                    <span class="badge badge-light border text-muted">Không phát sinh</span>
+                }
+            </div>
+            <div class="card-body py-3">
+                @if (Model.DamageFee > 0)
+                {
+                    <div class="d-flex justify-content-between py-1 border-bottom">
+                        <span class="text-muted small">Tiền bồi thường hư hại</span>
+                        <strong class="text-danger h5 mb-0">@Model.DamageFee.ToString("N0") VND</strong>
+                    </div>
+                    <div class="d-flex justify-content-between py-1 border-bottom">
+                        <span class="text-muted small">Đã thu khoản hư hại</span>
+                        <strong class="@(Model.IsDamagePaid ? "text-success" : "text-warning")">
+                            @((Model.DamageCollected > 0 ? Model.DamageCollected : (Model.IsDamagePaid ? Model.DamageFee : 0m)).ToString("N0")) VND
+                        </strong>
+                    </div>
+                    <div class="d-flex justify-content-between py-1 border-bottom">
+                        <span class="text-muted small">Trạng thái xe sau trả</span>
+                        @if (c.PostReturnVehicleStatus.HasValue)
+                        {
+                            var postMeta = VehicleStatusMeta(c.PostReturnVehicleStatus.Value);
+                            <span class="badge @postMeta.badge"><i class="fas @postMeta.icon mr-1"></i>@c.PostReturnVehicleStatus.Value.ToVietnamese()</span>
+                        }
+                        else
+                        {
+                            <span>—</span>
+                        }
+                    </div>
+                    <div class="pt-2">
+                        <div class="text-muted small mb-1">Lý do / Mô tả hư hại:</div>
+                        <div class="small bg-light border rounded p-2 text-dark">
+                            @(string.IsNullOrWhiteSpace(c.DamageReason) ? "Không có mô tả" : c.DamageReason)
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <div class="text-center text-muted py-4">
+                        <i class="fas fa-shield-alt fa-2x text-success mb-2 d-block"></i>
+                        <div>Không có khoản bồi thường hư hại</div>
+                        <strong class="text-dark">0 VND</strong>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ============ THONG TIN KHACH HANG & PHUONG TIEN ============ -->
+<div class="row">
+    <div class="col-lg-6 mb-3">
+        <div class="card shadow-sm border-0 h-100">
+            <div class="card-header bg-white border-bottom py-2">
+                <h6 class="font-weight-bold mb-0 text-dark">
+                    <i class="fas fa-user text-primary mr-2"></i>Thông tin khách hàng
+                </h6>
+            </div>
+            <div class="card-body py-3">
+                <div class="d-flex justify-content-between py-1 border-bottom">
+                    <span class="text-muted small">Họ và tên</span>
+                    <strong class="text-dark">@(c.Customer?.FullName ?? "—")</strong>
+                </div>
+                <div class="d-flex justify-content-between py-1 border-bottom">
+                    <span class="text-muted small">Căn cước công dân</span>
+                    <span class="font-weight-bold">@(c.Customer?.IdCardNo ?? "—")</span>
+                </div>
+                <div class="d-flex justify-content-between py-1 border-bottom">
+                    <span class="text-muted small">Số điện thoại</span>
+                    <span>@(string.IsNullOrWhiteSpace(c.Customer?.Phone) ? "Chưa cập nhật" : c.Customer!.Phone)</span>
+                </div>
+                <div class="d-flex justify-content-between py-1 border-bottom">
+                    <span class="text-muted small">Giấy phép lái xe</span>
+                    <span>@(string.IsNullOrWhiteSpace(c.Customer?.DrivingLicenseNo) ? "Chưa cập nhật" : c.Customer!.DrivingLicenseNo)</span>
+                </div>
+                <div class="d-flex justify-content-between pt-1">
+                    <span class="text-muted small mr-3 text-nowrap">Địa chỉ</span>
+                    <span class="text-right">@(string.IsNullOrWhiteSpace(c.Customer?.Address) ? "Chưa cập nhật" : c.Customer!.Address)</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-6 mb-3">
+        <div class="card shadow-sm border-0 h-100">
+            <div class="card-header bg-white border-bottom py-2 d-flex justify-content-between align-items-center">
+                <h6 class="font-weight-bold mb-0 text-dark">
+                    <i class="fas fa-motorcycle text-primary mr-2"></i>Thông tin phương tiện
+                </h6>
+                @if (c.Vehicle != null)
+                {
+                    <span class="badge @currentVehicleMeta.badge">
+                        <i class="fas @currentVehicleMeta.icon mr-1"></i>@c.Vehicle.Status.ToVietnamese()
+                    </span>
+                }
+            </div>
+            <div class="card-body py-3">
+                <div class="d-flex justify-content-between py-1 border-bottom">
+                    <span class="text-muted small">Xe</span>
+                    <strong class="text-dark">@c.Vehicle?.Brand @c.Vehicle?.Model</strong>
+                </div>
+                <div class="d-flex justify-content-between py-1 border-bottom">
+                    <span class="text-muted small">Biển số</span>
+                    <span class="font-weight-bold text-primary">@c.Vehicle?.LicensePlate</span>
+                </div>
+                <div class="d-flex justify-content-between py-1 border-bottom">
+                    <span class="text-muted small">Loại xe</span>
+                    <span>@EnumExtensions.VehicleTypeToVietnamese(c.Vehicle?.Type)</span>
+                </div>
+                <div class="d-flex justify-content-between py-1 border-bottom">
+                    <span class="text-muted small">Đơn giá theo ngày</span>
+                    <span class="font-weight-bold">@((c.Vehicle?.DailyPrice ?? 0m).ToString("N0")) VND/ngày</span>
+                </div>
+                <div class="d-flex justify-content-between pt-1">
+                    <span class="text-muted small">Đơn giá theo giờ</span>
+                    <span>@((c.Vehicle?.HourlyPrice ?? 0m).ToString("N0")) VND/giờ</span>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ============ THOI GIAN THUE & LICH SU GIAO DICH THANH TOAN ============ -->
+<div class="row">
+    <div class="col-lg-5 mb-3">
+        <div class="card shadow-sm border-0 h-100">
+            <div class="card-header bg-white border-bottom py-2">
+                <h6 class="font-weight-bold mb-0 text-dark">
+                    <i class="fas fa-clock text-primary mr-2"></i>Thời gian thuê
+                </h6>
+            </div>
+            <div class="card-body py-3">
+                <div class="d-flex justify-content-between py-1 border-bottom">
+                    <span class="text-muted small">Hình thức thuê</span>
+                    <strong>Thuê @c.RentalType.ToVietnamese().ToLower()</strong>
+                </div>
+                <div class="d-flex justify-content-between py-1 border-bottom">
+                    <span class="text-muted small">Thời điểm nhận xe</span>
+                    <strong>@c.StartTime.ToString("dd/MM/yyyy HH:mm")</strong>
+                </div>
+                <div class="d-flex justify-content-between py-1 border-bottom">
+                    <span class="text-muted small">Thời điểm hẹn trả</span>
+                    <strong>@c.EndTime.ToString("dd/MM/yyyy HH:mm")</strong>
+                </div>
+                <div class="d-flex justify-content-between pt-1">
+                    <span class="text-muted small">Thời điểm trả thực tế</span>
+                    @if (c.ActualReturnTime.HasValue)
+                    {
+                        <strong class="text-success">@c.ActualReturnTime.Value.ToString("dd/MM/yyyy HH:mm")</strong>
+                    }
+                    else
+                    {
+                        <span class="text-muted font-italic">Chưa trả xe</span>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-7 mb-3">
+        <div class="card shadow-sm border-0 h-100">
+            <div class="card-header bg-white border-bottom py-2 d-flex justify-content-between align-items-center flex-wrap">
+                <h6 class="font-weight-bold mb-0 text-dark">
+                    <i class="fas fa-receipt text-primary mr-2"></i>Lịch sử các khoản tiền đã thu / hoàn (@Model.Payments.Count)
+                </h6>
+                <span class="small text-muted">
+                    Thực thu ròng: <strong class="text-primary">@Model.TotalPaymentsNet.ToString("N0") VND</strong>
+                </span>
+            </div>
+            <div class="card-body py-3">
+                <div class="table-responsive">
+                    <table class="table table-sm table-bordered mb-0">
+                        <thead class="bg-light small text-muted">
+                            <tr>
+                                <th>Mã GD</th>
+                                <th>Loại giao dịch</th>
+                                <th>Phương thức</th>
+                                <th>Thời gian</th>
+                                <th class="text-right">Số tiền</th>
+                            </tr>
+                        </thead>
+                        <tbody class="small">
+                            @foreach (var p in Model.Payments)
+                            {
+                                var pMeta = PaymentTypeMeta(p.PaymentType);
+                                bool isRefund = p.PaymentType == PaymentType.REFUND;
+                                <tr>
+                                    <td class="text-muted font-weight-bold">#@p.Id</td>
+                                    <td><span class="badge @pMeta.badge"><i class="fas @pMeta.icon mr-1"></i>@p.PaymentType.ToVietnamese()</span></td>
+                                    <td>@EnumExtensions.PaymentMethodToVietnamese(p.PaymentMethod)</td>
+                                    <td class="text-nowrap">@p.PaymentTime.ToString("dd/MM/yyyy HH:mm")</td>
+                                    <td class="text-right font-weight-bold text-nowrap @(isRefund ? "text-warning" : "text-success")">
+                                        @(isRefund ? "- " : "+ ")@p.Amount.ToString("N0") VND
+                                    </td>
+                                </tr>
+                            }
+                            @if (!Model.Payments.Any())
+                            {
+                                <tr>
+                                    <td colspan="5" class="text-center text-muted py-2">Chưa có giao dịch thanh toán nào</td>
+                                </tr>
+                            }
+                        </tbody>
+                        @if (Model.Payments.Any())
+                        {
+                            <tfoot class="bg-light small font-weight-bold">
+                                <tr>
+                                    <td colspan="4" class="text-right">Tổng đã thu (+):</td>
+                                    <td class="text-right text-success text-nowrap">+ @Model.TotalPaymentsCollected.ToString("N0") VND</td>
+                                </tr>
+                                @if (Model.TotalPaymentsRefunded > 0)
+                                {
+                                    <tr>
+                                        <td colspan="4" class="text-right">Tổng đã hoàn (-):</td>
+                                        <td class="text-right text-warning text-nowrap">- @Model.TotalPaymentsRefunded.ToString("N0") VND</td>
+                                    </tr>
+                                }
+                                <tr>
+                                    <td colspan="4" class="text-right">Thực thu ròng:</td>
+                                    <td class="text-right text-primary text-nowrap">@Model.TotalPaymentsNet.ToString("N0") VND</td>
+                                </tr>
+                            </tfoot>
+                        }
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

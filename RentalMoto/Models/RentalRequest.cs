@@ -21,6 +21,9 @@ public class RentalRequest
     public DateTime RequestedEnd { get; set; }
 
     [Required]
+    public RentalType RentalType { get; set; } = RentalType.DAILY;
+
+    [Required]
     public RequestStatus Status { get; set; } = RequestStatus.PENDING;
 
     public DateTime CreatedAt { get; set; } = DateTime.Now;

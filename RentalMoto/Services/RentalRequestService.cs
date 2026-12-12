@@ -16,8 +16,18 @@ public class RentalRequestService
         _context = context;
     }
 
-    public async Task<RentalRequest> CreateAsync(int customerId, int vehicleId, DateTime requestedStart, DateTime requestedEnd)
+    public async Task<RentalRequest> CreateAsync(
+        int customerId,
+        int vehicleId,
+        DateTime requestedStart,
+        DateTime requestedEnd,
+        RentalType rentalType = RentalType.DAILY)
     {
+        if (requestedStart < DateTime.Now.AddMinutes(-5))
+        {
+            throw new InvalidStateException("Thời điểm nhận xe không được ở trong quá khứ");
+        }
+
         if (requestedEnd <= requestedStart)
         {
             throw new InvalidStateException("Thời điểm trả xe phải sau thời điểm nhận xe");
@@ -31,18 +41,24 @@ public class RentalRequestService
 
         if (vehicle.Status != VehicleStatus.AVAILABLE)
         {
-            throw new ConflictException($"Xe hiện không khả dụng để đặt thuê (trạng thái: {vehicle.Status})");
+            throw new ConflictException($"Xe hiện không khả dụng để đặt thuê (trạng thái: {vehicle.Status.ToVietnamese()})");
         }
 
-        bool hasOverlap = await _context.RentalRequests.AnyAsync(r =>
-            r.VehicleId == vehicleId &&
-            (r.Status == RequestStatus.PENDING || r.Status == RequestStatus.CONFIRMED) &&
-            r.RequestedStart < requestedEnd &&
-            r.RequestedEnd > requestedStart);
+        bool hasPending = await _context.RentalRequests.AnyAsync(r =>
+            r.VehicleId == vehicleId && r.Status == RequestStatus.PENDING);
 
-        if (hasOverlap)
+        if (hasPending)
         {
-            throw new ConflictException("Xe đã có người giữ chỗ trong khoảng thời gian yêu cầu");
+            throw new ConflictException("Xe hiện đang có yêu cầu đặt thuê chờ xác nhận");
+        }
+
+        // Chi kiem tra trung voi hop dong dang ACTIVE (khong check yeu cau CONFIRMED cu da tra xe)
+        bool hasActiveContract = await _context.RentalContracts.AnyAsync(c =>
+            c.VehicleId == vehicleId && c.Status == ContractStatus.ACTIVE);
+
+        if (hasActiveContract)
+        {
+            throw new ConflictException("Xe hiện đang có hợp đồng thuê đang hoạt động");
         }
 
         var request = new RentalRequest
@@ -51,6 +67,7 @@ public class RentalRequestService
             VehicleId = vehicleId,
             RequestedStart = requestedStart,
             RequestedEnd = requestedEnd,
+            RentalType = rentalType,
             Status = RequestStatus.PENDING,
             CreatedAt = DateTime.Now,
         };
@@ -61,7 +78,7 @@ public class RentalRequestService
         return request;
     }
 
-    public async Task<List<RentalRequest>> FindByStatusAsync(RequestStatus? status)
+    public async Task<List<RentalRequest>> FindByStatusAsync(RequestStatus? status, int? customerId = null)
     {
         var query = _context.RentalRequests
             .Include(r => r.Customer)
@@ -71,6 +88,11 @@ public class RentalRequestService
         if (status.HasValue)
         {
             query = query.Where(r => r.Status == status.Value);
+        }
+
+        if (customerId.HasValue)
+        {
+            query = query.Where(r => r.CustomerId == customerId.Value);
         }
 
         return await query.OrderByDescending(r => r.CreatedAt).ToListAsync();
@@ -85,13 +107,19 @@ public class RentalRequestService
             ?? throw new NotFoundException($"Không tìm thấy yêu cầu đặt thuê với mã: {id}");
     }
 
-    public async Task CancelAsync(int id)
+    public async Task CancelAsync(int id, int? restrictToCustomerId = null)
     {
         var request = await GetByIdAsync(id);
+        if (restrictToCustomerId.HasValue && request.CustomerId != restrictToCustomerId.Value)
+        {
+            throw new InvalidStateException("Bạn không có quyền hủy yêu cầu đặt thuê của khách hàng khác");
+        }
+
         if (request.Status != RequestStatus.PENDING)
         {
             throw new InvalidStateException("Chỉ có thể hủy yêu cầu đang ở trạng thái Chờ xác nhận");
         }
+
         request.Status = RequestStatus.CANCELLED;
         await _context.SaveChangesAsync();
     }

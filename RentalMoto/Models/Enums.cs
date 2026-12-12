@@ -26,6 +26,7 @@ public enum RequestStatus
 public enum ContractStatus
 {
     ACTIVE,
+    PENDING_PAYMENT,
     COMPLETED,
     DISPUTED
 }
@@ -34,5 +35,12 @@ public enum PaymentType
 {
     DEPOSIT,
     FINAL,
-    REFUND
+    REFUND,
+    DAMAGE
+}
+
+public enum RentalType
+{
+    DAILY,
+    HOURLY
 }

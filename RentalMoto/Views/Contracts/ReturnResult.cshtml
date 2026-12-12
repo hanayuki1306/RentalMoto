@@ -1,35 +1,111 @@
 @model RentalMoto.ViewModels.ReturnVehicleViewModel
+@using RentalMoto.Models
 @{
     ViewData["Title"] = "Kết quả trả xe";
+    var newStatus = Model.ResultingVehicleStatus ?? VehicleStatus.AVAILABLE;
+    (string badge, string icon) statusMeta = newStatus switch
+    {
+        VehicleStatus.MAINTENANCE => ("badge-secondary", "fa-tools"),
+        VehicleStatus.INACTIVE => ("badge-dark", "fa-ban"),
+        _ => ("badge-success", "fa-check-circle"),
+    };
 }
 
 <h3 class="font-weight-bold mb-3"><i class="fas fa-check-circle text-success mr-2"></i>Trả xe thành công</h3>
 
-<div class="card shadow-sm border-0" style="max-width: 560px;">
-    <div class="card-header bg-white border-0 pt-3">
-        <span class="text-muted">Hợp đồng #@Model.ContractId</span>
-        <div class="d-flex justify-content-between mt-1">
+<div class="card shadow-sm border-0" style="max-width: 640px;">
+    <div class="card-header bg-white border-bottom pt-3 pb-3">
+        <div class="d-flex justify-content-between align-items-center">
+            <span class="text-muted">Hợp đồng #@Model.ContractId</span>
+            <span class="badge @(Model.RentalType == RentalType.HOURLY ? "badge-info" : "badge-primary")">
+                @(Model.RentalType == RentalType.HOURLY ? "Thuê theo giờ" : "Thuê theo ngày")
+            </span>
+        </div>
+        <div class="d-flex justify-content-between mt-2">
             <div><i class="fas fa-user-circle text-muted mr-1"></i><b>@Model.CustomerName</b></div>
             <div><i class="fas fa-motorcycle text-muted mr-1"></i><b>@Model.VehicleLicensePlate</b></div>
         </div>
+        <div class="small text-muted mt-1">
+            Thời điểm trả thực tế: <strong class="text-dark">@Model.ActualReturnTime.ToString("dd/MM/yyyy HH:mm")</strong>
+        </div>
     </div>
     <div class="card-body">
-        <h6 class="text-muted text-uppercase small font-weight-bold mb-3">Kết quả tính phí</h6>
+        <h6 class="text-muted text-uppercase small font-weight-bold mb-3">Bảng quyết toán</h6>
+
         <div class="d-flex justify-content-between align-items-center py-2 border-bottom">
             <span><i class="fas fa-receipt text-muted mr-2"></i>Tiền thuê thực tế</span>
-            <span class="font-weight-bold">@Model.RentalFee?.ToString("N0") đ</span>
+            <span class="font-weight-bold">@Model.RentalFee?.ToString("N0") VND</span>
         </div>
         <div class="d-flex justify-content-between align-items-center py-2 border-bottom">
             <span><i class="fas fa-hourglass-end text-danger mr-2"></i>Phí trễ hạn</span>
-            <span class="font-weight-bold text-danger">@Model.LateFee?.ToString("N0") đ</span>
+            <span class="font-weight-bold text-danger">@Model.LateFee?.ToString("N0") VND</span>
         </div>
-        <div class="d-flex justify-content-between align-items-center py-3 mt-1">
-            <span class="font-weight-bold"><i class="fas fa-coins text-success mr-2"></i>Số tiền hoàn cọc cho khách</span>
-            <span class="h4 font-weight-bold text-success mb-0">@Model.RefundAmount?.ToString("N0") đ</span>
+        @if (Model.DamageFee.HasValue && Model.DamageFee.Value > 0)
+        {
+            <div class="d-flex justify-content-between align-items-center py-2 border-bottom">
+                <span><i class="fas fa-tools text-warning mr-2"></i>Phí bồi thường hư hại</span>
+                <span class="font-weight-bold text-warning">@Model.DamageFee.Value.ToString("N0") VND</span>
+            </div>
+        }
+        <div class="d-flex justify-content-between align-items-center py-2 border-bottom bg-light px-2">
+            <span class="font-weight-bold">Tổng chi phí (Thuê + Phạt + Hư hại)</span>
+            <span class="font-weight-bold text-dark">@Model.TotalCharge?.ToString("N0") VND</span>
+        </div>
+        <div class="d-flex justify-content-between align-items-center py-2 border-bottom">
+            <span><i class="fas fa-wallet text-muted mr-2"></i>Tiền cọc đã thu trước</span>
+            <span class="font-weight-bold text-success">- @Model.DepositAmount.ToString("N0") VND</span>
         </div>
 
-        <a asp-action="Index" class="btn btn-primary px-4 mt-2">
+        @if (Model.AmountDue.HasValue && Model.AmountDue.Value > 0)
+        {
+            <div class="d-flex justify-content-between align-items-center py-3 mt-1">
+                <span class="font-weight-bold text-danger">
+                    <i class="fas fa-hand-holding-usd mr-2"></i>Khách cần thanh toán thêm
+                </span>
+                <span class="h4 font-weight-bold text-danger mb-0">@Model.AmountDue.Value.ToString("N0") VND</span>
+            </div>
+        }
+        else if (Model.RefundAmount.HasValue && Model.RefundAmount.Value > 0)
+        {
+            <div class="d-flex justify-content-between align-items-center py-3 mt-1">
+                <span class="font-weight-bold text-success">
+                    <i class="fas fa-coins mr-2"></i>Hoàn cọc lại cho khách
+                </span>
+                <span class="h4 font-weight-bold text-success mb-0">@Model.RefundAmount.Value.ToString("N0") VND</span>
+            </div>
+        }
+        else
+        {
+            <div class="d-flex justify-content-between align-items-center py-3 mt-1">
+                <span class="font-weight-bold text-primary">
+                    <i class="fas fa-check-double mr-2"></i>Trạng thái thanh toán
+                </span>
+                <span class="h5 font-weight-bold text-primary mb-0">Đã thanh toán đủ (0 VND)</span>
+            </div>
+        }
+
+        <!-- ============ THONG TIN XU LY TINH TRANG XE SAU TRA ============ -->
+        <div class="alert @(Model.DamageFee.HasValue && Model.DamageFee.Value > 0 ? "alert-warning" : "alert-light border") py-2 px-3 mt-2 mb-3">
+            <div class="d-flex justify-content-between align-items-center">
+                <span class="small font-weight-bold text-dark">
+                    <i class="fas fa-motorcycle mr-1"></i>Trạng thái xe sau trả:
+                </span>
+                <span class="badge @statusMeta.badge"><i class="fas @statusMeta.icon mr-1"></i>@newStatus.ToVietnamese()</span>
+            </div>
+            @if (Model.DamageFee.HasValue && Model.DamageFee.Value > 0)
+            {
+                <div class="small text-dark mt-2 pt-2 border-top">
+                    <div><strong>Khoản khách đã bồi thường:</strong> @Model.DamageFee.Value.ToString("N0") VND</div>
+                    <div><strong>Lý do hư hại:</strong> @Model.DamageReason</div>
+                </div>
+            }
+        </div>
+
+        <a asp-action="Index" class="btn btn-primary px-4">
             <i class="fas fa-arrow-left mr-1"></i>Về danh sách hợp đồng
+        </a>
+        <a asp-controller="Vehicles" asp-action="Index" asp-route-status="@newStatus" class="btn btn-outline-secondary px-3 ml-1">
+            <i class="fas fa-motorcycle mr-1"></i>Xem danh sách xe (@newStatus.ToVietnamese())
         </a>
     </div>
 </div>

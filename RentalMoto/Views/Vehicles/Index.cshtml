@@ -3,6 +3,12 @@
 @{
     ViewData["Title"] = "Tìm kiếm xe";
     var currentStatus = ViewBag.StatusFilter as VehicleStatus?;
+    var currentType = ViewBag.TypeFilter as string;
+    var currentBrand = ViewBag.BrandFilter as string;
+    var pendingVehicleIds = ViewBag.PendingVehicleIds as HashSet<int> ?? new HashSet<int>();
+    bool isStaffOrManager = User.IsInRole("STAFF") || User.IsInRole("MANAGER");
+    bool isManager = User.IsInRole("MANAGER");
+    string returnStatusParam = currentStatus?.ToString() ?? "ALL";
 
     (string badge, string icon) StatusMeta(VehicleStatus s) => s switch
     {
@@ -11,33 +17,105 @@
         VehicleStatus.MAINTENANCE => ("badge-secondary", "fa-tools"),
         _ => ("badge-dark", "fa-ban"),
     };
+
+    string TypeLabel(string? t) => t switch
+    {
+        "TAY_GA" => "Xe tay ga",
+        "XE_SO" => "Xe số",
+        "XE_CON_TAY" => "Xe côn tay",
+        _ => t ?? "Khác",
+    };
+
+    var vehicleTypes = new[]
+    {
+        (Value: "TAY_GA", Label: "Xe tay ga"),
+        (Value: "XE_SO", Label: "Xe số"),
+        (Value: "XE_CON_TAY", Label: "Xe côn tay"),
+    };
 }
 
 <div class="d-flex justify-content-between align-items-center mb-3">
     <div>
         <h3 class="mb-0 font-weight-bold"><i class="fas fa-motorcycle text-primary mr-2"></i>Tìm kiếm xe</h3>
-        <p class="text-muted mb-0">Danh sách phương tiện hiện có tại cửa hàng</p>
+        <p class="text-muted mb-0">Danh sách phương tiện hiện có tại cửa hàng (@Model.Count xe)</p>
     </div>
 </div>
 
 <div class="card shadow-sm border-0 mb-4">
     <div class="card-body py-3">
-        <form method="get" class="form-inline">
-            <label class="mr-2 font-weight-bold text-muted"><i class="fas fa-filter mr-1"></i>Tình trạng:</label>
-            <select name="status" class="form-control form-control-sm" style="min-width:180px" onchange="this.form.submit()">
-                <option value="">Tất cả</option>
-                @foreach (var s in Enum.GetValues<VehicleStatus>())
-                {
-                    if (currentStatus == s)
+        <form method="get" id="vehicleFilterForm">
+            <!-- Hang 1: Thanh tim kiem theo hang xe -->
+            <div class="input-group mb-3">
+                <div class="input-group-prepend">
+                    <span class="input-group-text bg-white"><i class="fas fa-search text-muted"></i></span>
+                </div>
+                <input type="text"
+                       name="brand"
+                       value="@currentBrand"
+                       class="form-control"
+                       placeholder="Tìm theo hãng xe hoặc dòng xe (Honda, Yamaha, Piaggio, Suzuki, SYM...)" />
+                <div class="input-group-append">
+                    <button type="submit" class="btn btn-primary px-3 text-nowrap">
+                        <i class="fas fa-search mr-1"></i>Tìm kiếm
+                    </button>
+                    @if (!string.IsNullOrWhiteSpace(currentBrand) || !string.IsNullOrWhiteSpace(currentType) || currentStatus != VehicleStatus.AVAILABLE)
                     {
-                        <option value="@s" selected>@s</option>
+                        <a asp-action="Index" class="btn btn-outline-secondary text-nowrap">
+                            <i class="fas fa-undo mr-1"></i>Đặt lại
+                        </a>
                     }
-                    else
-                    {
-                        <option value="@s">@s</option>
-                    }
-                }
-            </select>
+                </div>
+            </div>
+
+            <!-- Hang 2: Filter Tinh trang + Loai xe -->
+            <div class="d-flex flex-wrap align-items-center">
+                <div class="d-flex align-items-center mr-4 mb-2 mb-sm-0">
+                    <label for="statusFilter" class="mr-2 mb-0 font-weight-bold text-muted text-nowrap">
+                        <i class="fas fa-filter mr-1"></i>Tình trạng:
+                    </label>
+                    <select id="statusFilter" name="status" class="form-select form-select-sm w-auto" style="min-width:155px" onchange="this.form.submit()">
+                        @if (currentStatus == null)
+                        {
+                            <option value="ALL" selected>Tất cả</option>
+                        }
+                        else
+                        {
+                            <option value="ALL">Tất cả</option>
+                        }
+                        @foreach (var s in Enum.GetValues<VehicleStatus>())
+                        {
+                            if (currentStatus == s)
+                            {
+                                <option value="@s" selected>@s.ToVietnamese()</option>
+                            }
+                            else
+                            {
+                                <option value="@s">@s.ToVietnamese()</option>
+                            }
+                        }
+                    </select>
+                </div>
+
+                <div class="d-flex align-items-center">
+                    <label for="typeFilter" class="mr-2 mb-0 font-weight-bold text-muted text-nowrap">
+                        <i class="fas fa-tag mr-1"></i>Loại xe:
+                    </label>
+                    <select id="typeFilter" name="type" class="form-select form-select-sm w-auto" style="min-width:155px" onchange="this.form.submit()">
+                        <option value="">Tất cả</option>
+                        @foreach (var item in vehicleTypes)
+                        {
+                            if (string.Equals(currentType, item.Value, StringComparison.OrdinalIgnoreCase))
+                            {
+                                <option value="@item.Value" selected>@item.Label</option>
+                            }
+                            else
+                            {
+                                <option value="@item.Value">@item.Label</option>
+                            }
+                        }
+                    </select>
+                </div>
+            </div>
         </form>
     </div>
 </div>
@@ -45,29 +123,63 @@
 <div class="row">
     @foreach (var v in Model)
     {
-        var meta = StatusMeta(v.Status);
-        <div class="col-md-6 col-lg-4 mb-4">
+        bool isPending = v.Status == VehicleStatus.AVAILABLE && pendingVehicleIds.Contains(v.Id);
+        (string badge, string icon) meta = isPending ? ("badge-info", "fa-hourglass-half") : StatusMeta(v.Status);
+        string statusText = isPending ? "Đang giữ chỗ" : v.Status.ToVietnamese();
+        <div class="col-md-6 col-xl-4 mb-4">
             <div class="card shadow-sm border-0 h-100 vehicle-card">
-                <div class="card-body">
-                    <div class="d-flex justify-content-between align-items-start mb-2">
-                        <h5 class="font-weight-bold mb-0">@v.Brand @v.Model</h5>
-                        <span class="badge @meta.badge"><i class="fas @meta.icon mr-1"></i>@v.Status</span>
+                <div class="card-body d-flex flex-column justify-content-between">
+                    <div>
+                        <div class="d-flex justify-content-between align-items-start mb-2">
+                            <h5 class="font-weight-bold mb-0 mr-2 vehicle-title">@v.Brand @v.Model</h5>
+                            <span class="badge @meta.badge text-nowrap"><i class="fas @meta.icon mr-1"></i>@statusText</span>
+                        </div>
+                        <p class="text-muted small mb-1"><i class="fas fa-id-card mr-2"></i>@v.LicensePlate</p>
+                        <p class="text-muted small mb-2"><i class="fas fa-tag mr-2"></i>@TypeLabel(v.Type)</p>
+                        @if ((v.Status == VehicleStatus.MAINTENANCE || v.Status == VehicleStatus.INACTIVE) && !string.IsNullOrWhiteSpace(v.StatusNote))
+                        {
+                            <div class="small bg-light border rounded px-2 py-1 mb-2 text-dark">
+                                <i class="fas fa-info-circle text-warning mr-1"></i>@v.StatusNote
+                            </div>
+                        }
                     </div>
-                    <p class="text-muted mb-1"><i class="fas fa-id-card mr-2"></i>@v.LicensePlate</p>
-                    <p class="text-muted mb-3"><i class="fas fa-tag mr-2"></i>@v.Type</p>
-                    <div class="d-flex justify-content-between align-items-center">
+                    <div class="d-flex justify-content-between align-items-end pt-2 border-top">
                         <div>
-                            <div class="h4 text-primary font-weight-bold mb-0">@v.DailyPrice.ToString("N0")<small class="text-muted" style="font-size:.7rem"> đ/ngày</small></div>
+                            <div class="text-primary font-weight-bold mb-0 vehicle-price text-nowrap">
+                                @v.DailyPrice.ToString("N0") <small class="text-muted font-weight-normal" style="font-size:.72rem">VND/ngày</small>
+                            </div>
                             @if (v.HourlyPrice.HasValue)
                             {
-                                <small class="text-muted">@v.HourlyPrice.Value.ToString("N0") đ/giờ</small>
+                                <small class="text-muted text-nowrap">@v.HourlyPrice.Value.ToString("N0") VND/giờ</small>
                             }
                         </div>
-                        @if (v.Status == VehicleStatus.AVAILABLE)
+                        @if (v.Status == VehicleStatus.AVAILABLE && !isPending)
                         {
-                            <a asp-action="Rent" asp-route-id="@v.Id" class="btn btn-primary btn-sm px-3">
+                            <a asp-action="Rent" asp-route-id="@v.Id" class="btn btn-primary btn-sm px-3 text-nowrap ml-2">
                                 <i class="fas fa-calendar-check mr-1"></i>Đặt thuê
                             </a>
+                        }
+                        else if (v.Status == VehicleStatus.MAINTENANCE && isStaffOrManager)
+                        {
+                            <form asp-action="CompleteMaintenance" asp-route-id="@v.Id" method="post" class="d-inline ml-2">
+                                <input type="hidden" name="returnStatus" value="@returnStatusParam" />
+                                <button type="submit"
+                                        class="btn btn-success btn-sm px-2 text-nowrap"
+                                        onclick="return confirm('Xác nhận xe @v.LicensePlate đã bảo trì xong và đưa về trạng thái Sẵn sàng?');">
+                                    <i class="fas fa-check-circle mr-1"></i>Bảo trì xong
+                                </button>
+                            </form>
+                        }
+                        else if (v.Status == VehicleStatus.INACTIVE && isManager)
+                        {
+                            <form asp-action="Reactivate" asp-route-id="@v.Id" method="post" class="d-inline ml-2">
+                                <input type="hidden" name="returnStatus" value="@returnStatusParam" />
+                                <button type="submit"
+                                        class="btn btn-outline-success btn-sm px-2 text-nowrap"
+                                        onclick="return confirm('Xác nhận đưa xe @v.LicensePlate trở lại trạng thái Sẵn sàng?');">
+                                    <i class="fas fa-play-circle mr-1"></i>Mở lại xe
+                                </button>
+                            </form>
                         }
                     </div>
                 </div>

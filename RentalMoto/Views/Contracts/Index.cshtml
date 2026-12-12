@@ -2,50 +2,139 @@
 @using RentalMoto.Models
 @{
     ViewData["Title"] = "Danh sách hợp đồng";
+    var currentStatus = ViewBag.StatusFilter as ContractStatus?;
+    bool isStaffOrManager = User.IsInRole("STAFF") || User.IsInRole("MANAGER");
 
     (string badge, string icon) StatusMeta(ContractStatus s) => s switch
     {
         ContractStatus.ACTIVE => ("badge-primary", "fa-play-circle"),
+        ContractStatus.PENDING_PAYMENT => ("badge-warning", "fa-clock"),
         ContractStatus.COMPLETED => ("badge-success", "fa-check-circle"),
         _ => ("badge-danger", "fa-exclamation-circle"),
     };
 }
 
-<h3 class="font-weight-bold mb-3"><i class="fas fa-file-contract text-primary mr-2"></i>Danh sách hợp đồng thuê</h3>
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap">
+    <div>
+        <h3 class="font-weight-bold mb-0"><i class="fas fa-file-contract text-primary mr-2"></i>Danh sách hợp đồng thuê</h3>
+        <small class="text-muted">Nhấn vào từng hợp đồng để xem chi tiết thông tin và các khoản tiền đã thu</small>
+    </div>
+    <form method="get" class="d-flex align-items-center mt-2 mt-sm-0">
+        <label for="contractStatusFilter" class="mr-2 mb-0 font-weight-bold text-muted text-nowrap">
+            <i class="fas fa-filter mr-1"></i>Trạng thái:
+        </label>
+        <select id="contractStatusFilter" name="status" class="form-select form-select-sm w-auto" style="min-width: 155px;" onchange="this.form.submit()">
+            @if (currentStatus == null)
+            {
+                <option value="ALL" selected>Tất cả</option>
+            }
+            else
+            {
+                <option value="ALL">Tất cả</option>
+            }
+            @foreach (var s in Enum.GetValues<ContractStatus>())
+            {
+                if (currentStatus == s)
+                {
+                    <option value="@s" selected>@s.ToVietnamese()</option>
+                }
+                else
+                {
+                    <option value="@s">@s.ToVietnamese()</option>
+                }
+            }
+        </select>
+    </form>
+</div>
 
 <div class="card shadow-sm border-0">
     <div class="card-body p-0">
         <div class="table-responsive">
-            <table class="table table-hover mb-0 align-middle">
+            <table class="table table-hover table-compact mb-0">
                 <thead class="bg-light">
-                    <tr class="text-muted small text-uppercase">
-                        <th class="pl-4">Mã HĐ</th>
+                    <tr class="text-muted text-uppercase">
+                        <th class="pl-3">Mã HĐ / Xe</th>
                         <th>Khách hàng</th>
-                        <th>Xe</th>
-                        <th>Nhận xe</th>
-                        <th>Hẹn trả</th>
+                        <th>Thời gian thuê</th>
                         <th>Tiền cọc</th>
                         <th>Trạng thái</th>
-                        <th class="text-right pr-4">Thao tác</th>
+                        <th class="text-right pr-3">Thao tác</th>
                     </tr>
                 </thead>
                 <tbody>
                     @foreach (var c in Model)
                     {
                         var meta = StatusMeta(c.Status);
-                        <tr>
-                            <td class="pl-4 font-weight-bold text-muted">#@c.Id</td>
-                            <td><i class="fas fa-user-circle text-muted mr-1"></i>@c.Customer?.FullName</td>
-                            <td><i class="fas fa-motorcycle text-muted mr-1"></i>@c.Vehicle?.LicensePlate</td>
-                            <td>@c.StartTime.ToString("dd/MM/yyyy HH:mm")</td>
-                            <td>@c.EndTime.ToString("dd/MM/yyyy HH:mm")</td>
-                            <td class="font-weight-bold">@c.DepositAmount.ToString("N0") đ</td>
-                            <td><span class="badge @meta.badge"><i class="fas @meta.icon mr-1"></i>@c.Status</span></td>
-                            <td class="text-right pr-4">
-                                @if (c.Status == ContractStatus.ACTIVE)
+                        string detailsUrl = Url.Action("Details", "Contracts", new { id = c.Id })!;
+                        <tr class="js-contract-row" data-href="@detailsUrl" style="cursor: pointer;">
+                            <td class="pl-3">
+                                <div class="font-weight-bold text-dark text-nowrap">
+                                    <a asp-action="Details" asp-route-id="@c.Id" class="text-primary mr-1">#@c.Id</a>
+                                    <i class="fas fa-motorcycle text-primary mr-1"></i>@c.Vehicle?.LicensePlate
+                                </div>
+                                <div class="mt-1">
+                                    @if (c.RentalType == RentalType.HOURLY)
+                                    {
+                                        <span class="badge badge-info">Theo giờ</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge badge-primary">Theo ngày</span>
+                                    }
+                                </div>
+                            </td>
+                            <td>
+                                <i class="fas fa-user-circle text-muted mr-1"></i>@c.Customer?.FullName
+                            </td>
+                            <td class="small text-nowrap">
+                                <div><span class="text-muted">Nhận:</span> <strong>@c.StartTime.ToString("dd/MM/yyyy HH:mm")</strong></div>
+                                <div><span class="text-muted">Hẹn trả:</span> @c.EndTime.ToString("dd/MM/yyyy HH:mm")</div>
+                                @if (c.ActualReturnTime.HasValue)
+                                {
+                                    <div class="text-success"><span class="text-muted">Trả thực tế:</span> <strong>@c.ActualReturnTime.Value.ToString("dd/MM/yyyy HH:mm")</strong></div>
+                                }
+                            </td>
+                            <td class="text-nowrap">
+                                <div class="font-weight-bold">@c.DepositAmount.ToString("N0") VND</div>
+                                @if (c.DamageFee.HasValue && c.DamageFee.Value > 0)
+                                {
+                                    <div class="small text-danger" title="@c.DamageReason">
+                                        <i class="fas fa-tools mr-1"></i>Bồi thường: @c.DamageFee.Value.ToString("N0") VND
+                                    </div>
+                                }
+                            </td>
+                            <td>
+                                <div class="text-nowrap">
+                                    <span class="badge @meta.badge"><i class="fas @meta.icon mr-1"></i>@c.Status.ToVietnamese()</span>
+                                </div>
+                                @if (c.DamageFee.HasValue && c.DamageFee.Value > 0)
+                                {
+                                    <div class="small text-muted mt-1" style="max-width: 210px;">
+                                        @if (c.PostReturnVehicleStatus.HasValue)
+                                        {
+                                            <span class="badge badge-light border mr-1">Xe: @c.PostReturnVehicleStatus.Value.ToVietnamese()</span>
+                                        }
+                                        @if (!string.IsNullOrWhiteSpace(c.DamageReason))
+                                        {
+                                            <div class="text-truncate" title="@c.DamageReason">Lý do: @c.DamageReason</div>
+                                        }
+                                    </div>
+                                }
+                            </td>
+                            <td class="text-right pr-3 text-nowrap">
+                                <a asp-action="Details" asp-route-id="@c.Id" class="btn btn-outline-secondary btn-sm mr-1" title="Xem chi tiết hợp đồng">
+                                    <i class="fas fa-eye"></i>
+                                </a>
+                                @if (isStaffOrManager && c.Status == ContractStatus.ACTIVE)
                                 {
                                     <a asp-action="Return" asp-route-id="@c.Id" class="btn btn-primary btn-sm">
-                                        <i class="fas fa-undo mr-1"></i>Ghi nhận trả xe
+                                        <i class="fas fa-undo mr-1"></i>Trả xe
+                                    </a>
+                                }
+                                else if (isStaffOrManager && c.Status == ContractStatus.PENDING_PAYMENT)
+                                {
+                                    <a asp-action="ConfirmPayment" asp-route-id="@c.Id" class="btn btn-success btn-sm">
+                                        <i class="fas fa-cash-register mr-1"></i>Thanh toán
                                     </a>
                                 }
                             </td>
@@ -54,9 +143,9 @@
                     @if (!Model.Any())
                     {
                         <tr>
-                            <td colspan="8" class="text-center text-muted py-5">
+                            <td colspan="6" class="text-center text-muted py-5">
                                 <i class="fas fa-inbox fa-2x mb-2 d-block"></i>
-                                Chưa có hợp đồng nào
+                                Không có hợp đồng phù hợp
                             </td>
                         </tr>
                     }
@@ -65,3 +154,19 @@
         </div>
     </div>
 </div>
+
+@section Scripts {
+    <script>
+        (function () {
+            document.querySelectorAll('.js-contract-row').forEach(function (row) {
+                row.addEventListener('click', function (e) {
+                    if (e.target.closest('a, button, form, input')) return;
+                    const href = row.getAttribute('data-href');
+                    if (href) {
+                        window.location.href = href;
+                    }
+                });
+            });
+        })();
+    </script>
+}
