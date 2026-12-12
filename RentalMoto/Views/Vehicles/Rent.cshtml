@@ -1,0 +1,54 @@
+@model RentalMoto.ViewModels.CreateRentalRequestViewModel
+@{
+    ViewData["Title"] = "Đặt thuê xe";
+}
+
+<h3 class="font-weight-bold mb-3"><i class="fas fa-calendar-check text-primary mr-2"></i>Đặt thuê xe</h3>
+
+<div class="card shadow-sm border-0" style="max-width: 560px;">
+    <div class="card-header bg-white border-0 pt-3">
+        <span class="text-muted">Xe được chọn</span>
+        <h5 class="font-weight-bold mb-0"><i class="fas fa-motorcycle text-primary mr-2"></i>@Model.VehicleLicensePlate</h5>
+    </div>
+    <div class="card-body">
+        <form asp-controller="Vehicles" asp-action="Rent" method="post">
+            <div asp-validation-summary="ModelOnly" class="text-danger mb-2"></div>
+            <input type="hidden" asp-for="VehicleId" />
+            <input type="hidden" asp-for="VehicleLicensePlate" />
+
+            <div class="form-group">
+                <label asp-for="CustomerId" class="font-weight-bold text-muted small"></label>
+                <div class="input-group">
+                    <div class="input-group-prepend"><span class="input-group-text"><i class="fas fa-user"></i></span></div>
+                    <input asp-for="CustomerId" class="form-control" placeholder="Nhập mã khách hàng đã đăng ký" />
+                </div>
+                <span asp-validation-for="CustomerId" class="text-danger small"></span>
+            </div>
+            <div class="form-group">
+                <label asp-for="RequestedStart" class="font-weight-bold text-muted small"></label>
+                <div class="input-group">
+                    <div class="input-group-prepend"><span class="input-group-text"><i class="fas fa-calendar-plus"></i></span></div>
+                    <input asp-for="RequestedStart" class="form-control" type="datetime-local" />
+                </div>
+                <span asp-validation-for="RequestedStart" class="text-danger small"></span>
+            </div>
+            <div class="form-group">
+                <label asp-for="RequestedEnd" class="font-weight-bold text-muted small"></label>
+                <div class="input-group">
+                    <div class="input-group-prepend"><span class="input-group-text"><i class="fas fa-calendar-minus"></i></span></div>
+                    <input asp-for="RequestedEnd" class="form-control" type="datetime-local" />
+                </div>
+                <span asp-validation-for="RequestedEnd" class="text-danger small"></span>
+            </div>
+
+            <div class="mt-4">
+                <button type="submit" class="btn btn-primary px-4"><i class="fas fa-paper-plane mr-1"></i>Gửi yêu cầu đặt thuê</button>
+                <a asp-action="Index" class="btn btn-outline-secondary px-4">Hủy</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    @{ await Html.RenderPartialAsync("_ValidationScriptsPartial"); }
+}

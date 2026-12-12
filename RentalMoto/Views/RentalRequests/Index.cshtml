@@ -1,0 +1,62 @@
+@model List<RentalMoto.Models.RentalRequest>
+@using RentalMoto.Models
+@{
+    ViewData["Title"] = "Yêu cầu đặt thuê";
+}
+
+<h3 class="font-weight-bold mb-3"><i class="fas fa-clipboard-list text-primary mr-2"></i>Yêu cầu đặt thuê xe</h3>
+
+<div class="card shadow-sm border-0">
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover mb-0 align-middle">
+                <thead class="bg-light">
+                    <tr class="text-muted small text-uppercase">
+                        <th class="pl-4">Mã YC</th>
+                        <th>Khách hàng</th>
+                        <th>Xe</th>
+                        <th>Nhận xe</th>
+                        <th>Trả xe (dự kiến)</th>
+                        <th>Trạng thái</th>
+                        <th class="text-right pr-4">Thao tác</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var r in Model)
+                    {
+                        <tr>
+                            <td class="pl-4 font-weight-bold text-muted">#@r.Id</td>
+                            <td><i class="fas fa-user-circle text-muted mr-1"></i>@r.Customer?.FullName</td>
+                            <td><i class="fas fa-motorcycle text-muted mr-1"></i>@r.Vehicle?.LicensePlate</td>
+                            <td>@r.RequestedStart.ToString("dd/MM/yyyy HH:mm")</td>
+                            <td>@r.RequestedEnd.ToString("dd/MM/yyyy HH:mm")</td>
+                            <td><span class="badge badge-warning"><i class="fas fa-hourglass-half mr-1"></i>@r.Status</span></td>
+                            <td class="text-right pr-4">
+                                @if (r.Status == RequestStatus.PENDING)
+                                {
+                                    <a asp-action="CreateContract" asp-route-id="@r.Id" class="btn btn-primary btn-sm">
+                                        <i class="fas fa-file-signature mr-1"></i>Lập hợp đồng
+                                    </a>
+                                    <form asp-action="Cancel" asp-route-id="@r.Id" method="post" class="d-inline">
+                                        <button type="submit" class="btn btn-outline-danger btn-sm" onclick="return confirm('Xác nhận hủy yêu cầu này?');">
+                                            <i class="fas fa-times mr-1"></i>Hủy
+                                        </button>
+                                    </form>
+                                }
+                            </td>
+                        </tr>
+                    }
+                    @if (!Model.Any())
+                    {
+                        <tr>
+                            <td colspan="7" class="text-center text-muted py-5">
+                                <i class="fas fa-inbox fa-2x mb-2 d-block"></i>
+                                Không có yêu cầu nào đang chờ xác nhận
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

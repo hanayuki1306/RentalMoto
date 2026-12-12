@@ -1,0 +1,67 @@
+@model List<RentalMoto.Models.RentalContract>
+@using RentalMoto.Models
+@{
+    ViewData["Title"] = "Danh sách hợp đồng";
+
+    (string badge, string icon) StatusMeta(ContractStatus s) => s switch
+    {
+        ContractStatus.ACTIVE => ("badge-primary", "fa-play-circle"),
+        ContractStatus.COMPLETED => ("badge-success", "fa-check-circle"),
+        _ => ("badge-danger", "fa-exclamation-circle"),
+    };
+}
+
+<h3 class="font-weight-bold mb-3"><i class="fas fa-file-contract text-primary mr-2"></i>Danh sách hợp đồng thuê</h3>
+
+<div class="card shadow-sm border-0">
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover mb-0 align-middle">
+                <thead class="bg-light">
+                    <tr class="text-muted small text-uppercase">
+                        <th class="pl-4">Mã HĐ</th>
+                        <th>Khách hàng</th>
+                        <th>Xe</th>
+                        <th>Nhận xe</th>
+                        <th>Hẹn trả</th>
+                        <th>Tiền cọc</th>
+                        <th>Trạng thái</th>
+                        <th class="text-right pr-4">Thao tác</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var c in Model)
+                    {
+                        var meta = StatusMeta(c.Status);
+                        <tr>
+                            <td class="pl-4 font-weight-bold text-muted">#@c.Id</td>
+                            <td><i class="fas fa-user-circle text-muted mr-1"></i>@c.Customer?.FullName</td>
+                            <td><i class="fas fa-motorcycle text-muted mr-1"></i>@c.Vehicle?.LicensePlate</td>
+                            <td>@c.StartTime.ToString("dd/MM/yyyy HH:mm")</td>
+                            <td>@c.EndTime.ToString("dd/MM/yyyy HH:mm")</td>
+                            <td class="font-weight-bold">@c.DepositAmount.ToString("N0") đ</td>
+                            <td><span class="badge @meta.badge"><i class="fas @meta.icon mr-1"></i>@c.Status</span></td>
+                            <td class="text-right pr-4">
+                                @if (c.Status == ContractStatus.ACTIVE)
+                                {
+                                    <a asp-action="Return" asp-route-id="@c.Id" class="btn btn-primary btn-sm">
+                                        <i class="fas fa-undo mr-1"></i>Ghi nhận trả xe
+                                    </a>
+                                }
+                            </td>
+                        </tr>
+                    }
+                    @if (!Model.Any())
+                    {
+                        <tr>
+                            <td colspan="8" class="text-center text-muted py-5">
+                                <i class="fas fa-inbox fa-2x mb-2 d-block"></i>
+                                Chưa có hợp đồng nào
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

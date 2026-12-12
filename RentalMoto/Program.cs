@@ -1,0 +1,61 @@
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.EntityFrameworkCore;
+using RentalMoto.Data;
+using RentalMoto.Services;
+
+var builder = WebApplication.CreateBuilder(args);
+
+// ---- MVC ----
+builder.Services.AddControllersWithViews();
+
+// ---- Database (SQL Server + EF Core) ----
+builder.Services.AddDbContext<ApplicationDbContext>(options =>
+    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
+
+// ---- Cac Service nghiep vu (4 module da chon xay dung) ----
+builder.Services.AddScoped<AuthService>();
+builder.Services.AddScoped<VehicleService>();
+builder.Services.AddScoped<RentalRequestService>();
+builder.Services.AddScoped<RentalContractService>();
+
+// ---- Dang nhap bang Cookie Authentication (thay cho JWT vi day la MVC server-render) ----
+builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+    .AddCookie(options =>
+    {
+        options.LoginPath = "/Account/Login";
+        options.AccessDeniedPath = "/Account/AccessDenied";
+        options.ExpireTimeSpan = TimeSpan.FromHours(8);
+        options.SlidingExpiration = true;
+    });
+
+builder.Services.AddAuthorization();
+
+var app = builder.Build();
+
+// ---- Tu dong ap dung Migrations va sinh du lieu mau khi khoi dong (chi de demo) ----
+using (var scope = app.Services.CreateScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+    DbInitializer.Seed(db, app.Environment.IsDevelopment());
+}
+
+// Configure the HTTP request pipeline.
+if (!app.Environment.IsDevelopment())
+{
+    app.UseExceptionHandler("/Home/Error");
+    app.UseHsts();
+}
+
+app.UseRouting();
+
+app.UseAuthentication();
+app.UseAuthorization();
+
+app.MapStaticAssets();
+
+app.MapControllerRoute(
+    name: "default",
+    pattern: "{controller=Vehicles}/{action=Index}/{id?}")
+    .WithStaticAssets();
+
+app.Run();

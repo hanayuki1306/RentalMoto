@@ -1,0 +1,43 @@
+@model RentalMoto.ViewModels.CreateContractViewModel
+@{
+    ViewData["Title"] = "Lập hợp đồng";
+}
+
+<h3 class="font-weight-bold mb-3"><i class="fas fa-file-signature text-primary mr-2"></i>Lập hợp đồng</h3>
+
+<div class="card shadow-sm border-0" style="max-width: 560px;">
+    <div class="card-header bg-white border-0 pt-3">
+        <span class="text-muted">Yêu cầu đặt thuê #@Model.RequestId</span>
+        <div class="d-flex justify-content-between mt-1">
+            <div><i class="fas fa-user-circle text-muted mr-1"></i><b>@Model.CustomerName</b></div>
+            <div><i class="fas fa-motorcycle text-muted mr-1"></i><b>@Model.VehicleLicensePlate</b></div>
+        </div>
+    </div>
+    <div class="card-body">
+        <form asp-controller="RentalRequests" asp-action="CreateContract" method="post">
+            <div asp-validation-summary="ModelOnly" class="text-danger mb-2"></div>
+            <input type="hidden" asp-for="RequestId" />
+            <input type="hidden" asp-for="CustomerName" />
+            <input type="hidden" asp-for="VehicleLicensePlate" />
+
+            <div class="form-group">
+                <label asp-for="DepositAmount" class="font-weight-bold text-muted small"></label>
+                <div class="input-group">
+                    <div class="input-group-prepend"><span class="input-group-text"><i class="fas fa-coins"></i></span></div>
+                    <input asp-for="DepositAmount" class="form-control" />
+                    <div class="input-group-append"><span class="input-group-text">đ</span></div>
+                </div>
+                <span asp-validation-for="DepositAmount" class="text-danger small"></span>
+            </div>
+
+            <div class="mt-4">
+                <button type="submit" class="btn btn-primary px-4"><i class="fas fa-check mr-1"></i>Xác nhận lập hợp đồng</button>
+                <a asp-action="Index" class="btn btn-outline-secondary px-4">Hủy</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    @{ await Html.RenderPartialAsync("_ValidationScriptsPartial"); }
+}
