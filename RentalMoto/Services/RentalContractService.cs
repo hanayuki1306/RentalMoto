@@ -7,9 +7,12 @@ namespace RentalMoto.Services;
 public record ReturnCalculationResult(
     decimal RentalFee,
     decimal LateFee,
+    decimal ServiceTotal,
     decimal DamageFee,
     decimal TotalCharge,
     decimal DepositAmount,
+    decimal ServiceDue,
+    decimal ServiceRefund,
     decimal AmountDue,
     decimal RefundAmount,
     VehicleStatus NewVehicleStatus,
@@ -17,7 +20,7 @@ public record ReturnCalculationResult(
 
 /// <summary>
 /// MODULE-02: Lap hop dong & thanh toan coc (UC-04).
-/// MODULE-03: Tra xe & tinh phi phat sinh (UC-05).
+/// MODULE-03: Tra xe, tinh phi phat sinh & xac nhan thanh toan (UC-05).
 /// </summary>
 public class RentalContractService
 {
@@ -138,9 +141,9 @@ public class RentalContractService
     }
 
     // ---------------------------------------------------------------
-    // MODULE-03: Xu ly tra xe, tinh phi thue thuc te va phi tre han
+    // MODULE-03 (Buoc 1): Ghi nhan tra xe -> chuyen hop dong sang Cho thanh toan (PENDING_PAYMENT)
     // ---------------------------------------------------------------
-    public async Task<ReturnCalculationResult> ProcessReturnAsync(
+    public async Task<ReturnCalculationResult> RecordReturnAsync(
         int contractId,
         DateTime actualReturnTime,
         decimal? damageFeeInput,
@@ -199,16 +202,11 @@ public class RentalContractService
             targetVehicleStatus = VehicleStatus.AVAILABLE;
         }
 
-        var (rentalFee, lateFee) = CalculateActualFees(contract, actualReturnTime);
-        decimal totalCharge = rentalFee + lateFee + damageFee;
-        decimal amountDue = Math.Max(0m, totalCharge - contract.DepositAmount);
-        decimal refundAmount = Math.Max(0m, contract.DepositAmount - totalCharge);
-
         contract.ActualReturnTime = actualReturnTime;
         contract.DamageFee = damageFee > 0m ? damageFee : null;
         contract.DamageReason = cleanDamageReason;
         contract.PostReturnVehicleStatus = targetVehicleStatus;
-        contract.Status = ContractStatus.COMPLETED;
+        contract.Status = ContractStatus.PENDING_PAYMENT;
 
         var vehicle = contract.Vehicle!;
         vehicle.Status = targetVehicleStatus;
@@ -216,43 +214,113 @@ public class RentalContractService
             ? $"{cleanDamageReason} (Khách bồi thường: {damageFee:N0} VND)"
             : null;
 
-        // Ghi nhan thanh toan quyet toan (FINAL) hoac hoan coc du (REFUND) trong cung 1 transaction
-        if (amountDue > 0m)
+        await _context.SaveChangesAsync();
+
+        return CalculateSettlement(contract);
+    }
+
+    // ---------------------------------------------------------------
+    // MODULE-03 (Buoc 2): Xac nhan da thanh toan -> ghi Payments & chuyen COMPLETED
+    // ---------------------------------------------------------------
+    public async Task<ReturnCalculationResult> ConfirmPaymentAsync(int contractId, string paymentMethod = "CASH")
+    {
+        var contract = await _context.RentalContracts
+            .Include(c => c.Vehicle)
+            .FirstOrDefaultAsync(c => c.Id == contractId)
+            ?? throw new NotFoundException($"Không tìm thấy hợp đồng với mã: {contractId}");
+
+        if (contract.Status != ContractStatus.PENDING_PAYMENT)
+        {
+            throw new InvalidStateException("Hợp đồng không ở trạng thái Chờ thanh toán");
+        }
+
+        if (!contract.ActualReturnTime.HasValue)
+        {
+            throw new InvalidStateException("Hợp đồng chưa được ghi nhận thời điểm trả xe");
+        }
+
+        string normalizedMethod = string.Equals(paymentMethod, "TRANSFER", StringComparison.OrdinalIgnoreCase)
+            ? "TRANSFER"
+            : "CASH";
+
+        var summary = CalculateSettlement(contract);
+        var now = DateTime.Now;
+
+        // 1. Ghi nhan thanh toan / hoan coc phan DICH VU THUE (khong gop tien hu hai)
+        if (summary.ServiceDue > 0m)
         {
             _context.Payments.Add(new Payment
             {
                 Contract = contract,
-                Amount = amountDue,
+                Amount = summary.ServiceDue,
                 PaymentType = PaymentType.FINAL,
-                PaymentMethod = "CASH",
+                PaymentMethod = normalizedMethod,
+                PaymentTime = now,
             });
         }
-        else if (refundAmount > 0m)
+        else if (summary.ServiceRefund > 0m)
         {
             _context.Payments.Add(new Payment
             {
                 Contract = contract,
-                Amount = refundAmount,
+                Amount = summary.ServiceRefund,
                 PaymentType = PaymentType.REFUND,
-                PaymentMethod = "CASH",
+                PaymentMethod = normalizedMethod,
+                PaymentTime = now,
             });
         }
 
+        // 2. Ghi nhan rieng khoan BOI THUONG HU HAI (neu co)
+        if (summary.DamageFee > 0m)
+        {
+            _context.Payments.Add(new Payment
+            {
+                Contract = contract,
+                Amount = summary.DamageFee,
+                PaymentType = PaymentType.DAMAGE,
+                PaymentMethod = normalizedMethod,
+                PaymentTime = now,
+            });
+        }
+
+        contract.Status = ContractStatus.COMPLETED;
         await _context.SaveChangesAsync();
+
+        return summary;
+    }
+
+    public static ReturnCalculationResult CalculateSettlement(RentalContract contract)
+    {
+        DateTime returnTime = contract.ActualReturnTime ?? contract.EndTime;
+        var (rentalFee, lateFee) = CalculateActualFees(contract, returnTime);
+        decimal serviceTotal = rentalFee + lateFee;
+        decimal damageFee = contract.DamageFee ?? 0m;
+        decimal totalCharge = serviceTotal + damageFee;
+
+        // Can doi rieng phan dich vu voi tien coc
+        decimal serviceDue = Math.Max(0m, serviceTotal - contract.DepositAmount);
+        decimal serviceRefund = Math.Max(0m, contract.DepositAmount - serviceTotal);
+
+        // Tong can thanh toan / hoan tai quay (sau khi doi tru coc voi ca 2 khoan)
+        decimal amountDue = Math.Max(0m, totalCharge - contract.DepositAmount);
+        decimal refundAmount = Math.Max(0m, contract.DepositAmount - totalCharge);
 
         return new ReturnCalculationResult(
             RentalFee: rentalFee,
             LateFee: lateFee,
+            ServiceTotal: serviceTotal,
             DamageFee: damageFee,
             TotalCharge: totalCharge,
             DepositAmount: contract.DepositAmount,
+            ServiceDue: serviceDue,
+            ServiceRefund: serviceRefund,
             AmountDue: amountDue,
             RefundAmount: refundAmount,
-            NewVehicleStatus: targetVehicleStatus,
-            DamageReason: cleanDamageReason);
+            NewVehicleStatus: contract.PostReturnVehicleStatus ?? contract.Vehicle?.Status ?? VehicleStatus.AVAILABLE,
+            DamageReason: contract.DamageReason);
     }
 
-    private static (decimal rentalFee, decimal lateFee) CalculateActualFees(RentalContract contract, DateTime actualReturnTime)
+    public static (decimal rentalFee, decimal lateFee) CalculateActualFees(RentalContract contract, DateTime actualReturnTime)
     {
         var vehicle = contract.Vehicle!;
 
@@ -302,8 +370,19 @@ public class RentalContractService
             .Include(c => c.Customer)
             .Include(c => c.Vehicle)
             .Include(c => c.Staff)
+            .Include(c => c.Request)
             .FirstOrDefaultAsync(c => c.Id == id)
             ?? throw new NotFoundException($"Không tìm thấy hợp đồng với mã: {id}");
+    }
+
+    public async Task<List<Payment>> GetPaymentsByContractIdAsync(int contractId)
+    {
+        return await _context.Payments
+            .AsNoTracking()
+            .Where(p => p.ContractId == contractId)
+            .OrderBy(p => p.PaymentTime)
+            .ThenBy(p => p.Id)
+            .ToListAsync();
     }
 
     public async Task<List<RentalContract>> FindAllAsync(ContractStatus? status = null, int? customerId = null)

@@ -7,7 +7,7 @@ using RentalMoto.ViewModels;
 namespace RentalMoto.Controllers;
 
 /// <summary>
-/// MODULE-03: Tra xe & tinh phi phat sinh (UC-05).
+/// MODULE-03: Tra xe, tinh phi phat sinh & xac nhan thanh toan (UC-05).
 /// </summary>
 [Authorize]
 public class ContractsController : Controller
@@ -53,6 +53,85 @@ public class ContractsController : Controller
         return View(contracts);
     }
 
+    [HttpGet]
+    public async Task<IActionResult> Details(int id)
+    {
+        try
+        {
+            var contract = await _rentalContractService.GetByIdAsync(id);
+
+            if (!IsStaffOrManager)
+            {
+                var currentCustomerId = await ResolveCurrentCustomerIdAsync();
+                if (!currentCustomerId.HasValue || contract.CustomerId != currentCustomerId.Value)
+                {
+                    return Forbid();
+                }
+            }
+
+            var payments = await _rentalContractService.GetPaymentsByContractIdAsync(contract.Id);
+
+            decimal serviceRentalFee;
+            decimal serviceLateFee;
+            bool isServiceActual = contract.ActualReturnTime.HasValue;
+
+            if (isServiceActual)
+            {
+                var actual = RentalContractService.CalculateActualFees(contract, contract.ActualReturnTime!.Value);
+                serviceRentalFee = actual.rentalFee;
+                serviceLateFee = actual.lateFee;
+            }
+            else
+            {
+                var estimate = RentalContractService.CalculateEstimate(
+                    contract.Vehicle!,
+                    contract.RentalType,
+                    contract.StartTime,
+                    contract.EndTime);
+                serviceRentalFee = estimate.baseFee;
+                serviceLateFee = estimate.overtimeFee;
+            }
+
+            decimal serviceCollected = payments
+                .Where(p => p.PaymentType == PaymentType.DEPOSIT || p.PaymentType == PaymentType.FINAL)
+                .Sum(p => p.Amount);
+
+            decimal serviceRefunded = payments
+                .Where(p => p.PaymentType == PaymentType.REFUND)
+                .Sum(p => p.Amount);
+
+            decimal damageCollected = payments
+                .Where(p => p.PaymentType == PaymentType.DAMAGE)
+                .Sum(p => p.Amount);
+
+            var model = new ContractDetailsViewModel
+            {
+                Contract = contract,
+                Payments = payments,
+                DepositAmount = contract.DepositAmount,
+                ServiceRentalFee = serviceRentalFee,
+                ServiceLateFee = serviceLateFee,
+                IsServiceActual = isServiceActual,
+                ServiceCollected = serviceCollected,
+                ServiceRefunded = serviceRefunded,
+                DamageFee = contract.DamageFee ?? 0m,
+                DamageCollected = damageCollected,
+                TotalPaymentsCollected = serviceCollected + damageCollected,
+                TotalPaymentsRefunded = serviceRefunded,
+            };
+
+            return View(model);
+        }
+        catch (NotFoundException ex)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+            return RedirectToAction("Index");
+        }
+    }
+
+    // ---------------------------------------------------------------
+    // Buoc 1: Ghi nhan tra xe -> chuyen hop dong sang Cho thanh toan (PENDING_PAYMENT)
+    // ---------------------------------------------------------------
     [Authorize(Roles = "MANAGER,STAFF")]
     [HttpGet]
     public async Task<IActionResult> Return(int id)
@@ -60,6 +139,11 @@ public class ContractsController : Controller
         try
         {
             var contract = await _rentalContractService.GetByIdAsync(id);
+            if (contract.Status == ContractStatus.PENDING_PAYMENT)
+            {
+                return RedirectToAction("ConfirmPayment", new { id = contract.Id });
+            }
+
             if (contract.Status != ContractStatus.ACTIVE)
             {
                 TempData["ErrorMessage"] = $"Hợp đồng #{id} đã hoàn tất hoặc không còn ở trạng thái Đang hoạt động.";
@@ -100,30 +184,83 @@ public class ContractsController : Controller
 
         try
         {
-            var result = await _rentalContractService.ProcessReturnAsync(
+            await _rentalContractService.RecordReturnAsync(
                 model.ContractId,
                 model.ActualReturnTime,
                 model.DamageFee,
                 model.PostReturnVehicleStatus,
                 model.DamageReason);
 
-            await PopulateContractHeaderAsync(model);
-            model.RentalFee = result.RentalFee;
-            model.LateFee = result.LateFee;
-            model.DamageFee = result.DamageFee;
-            model.DamageReason = result.DamageReason;
-            model.ResultingVehicleStatus = result.NewVehicleStatus;
-            model.TotalCharge = result.TotalCharge;
-            model.DepositAmount = result.DepositAmount;
-            model.AmountDue = result.AmountDue;
-            model.RefundAmount = result.RefundAmount;
-
-            return View("ReturnResult", model);
+            TempData["SuccessMessage"] = $"Đã ghi nhận trả xe cho hợp đồng #{model.ContractId}. Vui lòng xác nhận thanh toán để hoàn tất hợp đồng.";
+            return RedirectToAction("ConfirmPayment", new { id = model.ContractId });
         }
         catch (Exception ex) when (ex is NotFoundException or InvalidStateException)
         {
             ModelState.AddModelError(string.Empty, ex.Message);
             await PopulateContractHeaderAsync(model);
+            return View(model);
+        }
+    }
+
+    // ---------------------------------------------------------------
+    // Buoc 2: Xac nhan da thanh toan -> ghi Payments & chuyen COMPLETED
+    // ---------------------------------------------------------------
+    [Authorize(Roles = "MANAGER,STAFF")]
+    [HttpGet]
+    public async Task<IActionResult> ConfirmPayment(int id)
+    {
+        try
+        {
+            var contract = await _rentalContractService.GetByIdAsync(id);
+            if (contract.Status == ContractStatus.COMPLETED)
+            {
+                TempData["SuccessMessage"] = $"Hợp đồng #{id} đã được xác nhận thanh toán và hoàn tất.";
+                return RedirectToAction("Details", new { id });
+            }
+
+            if (contract.Status != ContractStatus.PENDING_PAYMENT)
+            {
+                TempData["ErrorMessage"] = $"Hợp đồng #{id} chưa được ghi nhận trả xe để xác nhận thanh toán.";
+                return RedirectToAction("Index");
+            }
+
+            var model = new ConfirmPaymentViewModel
+            {
+                ContractId = contract.Id,
+                Contract = contract,
+                Settlement = RentalContractService.CalculateSettlement(contract),
+                PaymentMethod = "CASH",
+            };
+            return View(model);
+        }
+        catch (NotFoundException ex)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+            return RedirectToAction("Index");
+        }
+    }
+
+    [Authorize(Roles = "MANAGER,STAFF")]
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ConfirmPayment(ConfirmPaymentViewModel model)
+    {
+        if (!ModelState.IsValid)
+        {
+            await PopulateConfirmPaymentModelAsync(model);
+            return View(model);
+        }
+
+        try
+        {
+            await _rentalContractService.ConfirmPaymentAsync(model.ContractId, model.PaymentMethod);
+            TempData["SuccessMessage"] = $"Đã xác nhận thanh toán và hoàn tất hợp đồng #{model.ContractId} thành công.";
+            return RedirectToAction("Details", new { id = model.ContractId });
+        }
+        catch (Exception ex) when (ex is NotFoundException or InvalidStateException)
+        {
+            ModelState.AddModelError(string.Empty, ex.Message);
+            await PopulateConfirmPaymentModelAsync(model);
             return View(model);
         }
     }
@@ -151,6 +288,20 @@ public class ContractsController : Controller
             model.StartTime = contract.StartTime;
             model.EndTime = contract.EndTime;
             model.DepositAmount = contract.DepositAmount;
+        }
+        catch (NotFoundException)
+        {
+            // Giu nguyen du lieu hien tai
+        }
+    }
+
+    private async Task PopulateConfirmPaymentModelAsync(ConfirmPaymentViewModel model)
+    {
+        try
+        {
+            var contract = await _rentalContractService.GetByIdAsync(model.ContractId);
+            model.Contract = contract;
+            model.Settlement = RentalContractService.CalculateSettlement(contract);
         }
         catch (NotFoundException)
         {
