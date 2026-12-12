@@ -92,9 +92,32 @@
                                     <div class="text-success"><span class="text-muted">Trả thực tế:</span> <strong>@c.ActualReturnTime.Value.ToString("dd/MM/yyyy HH:mm")</strong></div>
                                 }
                             </td>
-                            <td class="font-weight-bold text-nowrap">@c.DepositAmount.ToString("N0") VND</td>
                             <td class="text-nowrap">
-                                <span class="badge @meta.badge"><i class="fas @meta.icon mr-1"></i>@c.Status.ToVietnamese()</span>
+                                <div class="font-weight-bold">@c.DepositAmount.ToString("N0") VND</div>
+                                @if (c.DamageFee.HasValue && c.DamageFee.Value > 0)
+                                {
+                                    <div class="small text-danger" title="@c.DamageReason">
+                                        <i class="fas fa-tools mr-1"></i>Bồi thường: @c.DamageFee.Value.ToString("N0") VND
+                                    </div>
+                                }
+                            </td>
+                            <td>
+                                <div class="text-nowrap">
+                                    <span class="badge @meta.badge"><i class="fas @meta.icon mr-1"></i>@c.Status.ToVietnamese()</span>
+                                </div>
+                                @if (c.DamageFee.HasValue && c.DamageFee.Value > 0)
+                                {
+                                    <div class="small text-muted mt-1" style="max-width: 210px;">
+                                        @if (c.PostReturnVehicleStatus.HasValue)
+                                        {
+                                            <span class="badge badge-light border mr-1">Xe: @c.PostReturnVehicleStatus.Value.ToVietnamese()</span>
+                                        }
+                                        @if (!string.IsNullOrWhiteSpace(c.DamageReason))
+                                        {
+                                            <div class="text-truncate" title="@c.DamageReason">Lý do: @c.DamageReason</div>
+                                        }
+                                    </div>
+                                }
                             </td>
                             @if (isStaffOrManager)
                             {

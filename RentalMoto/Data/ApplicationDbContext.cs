@@ -88,6 +88,7 @@ public class ApplicationDbContext : DbContext
         modelBuilder.Entity<RentalRequest>().Property(r => r.RentalType).HasConversion<string>().HasMaxLength(20);
         modelBuilder.Entity<RentalContract>().Property(c => c.Status).HasConversion<string>().HasMaxLength(20);
         modelBuilder.Entity<RentalContract>().Property(c => c.RentalType).HasConversion<string>().HasMaxLength(20);
+        modelBuilder.Entity<RentalContract>().Property(c => c.PostReturnVehicleStatus).HasConversion<string>().HasMaxLength(20);
         modelBuilder.Entity<Payment>().Property(p => p.PaymentType).HasConversion<string>().HasMaxLength(20);
     }
 }

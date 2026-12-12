@@ -101,12 +101,18 @@ public class ContractsController : Controller
         try
         {
             var result = await _rentalContractService.ProcessReturnAsync(
-                model.ContractId, model.ActualReturnTime, model.DamageFee);
+                model.ContractId,
+                model.ActualReturnTime,
+                model.DamageFee,
+                model.PostReturnVehicleStatus,
+                model.DamageReason);
 
             await PopulateContractHeaderAsync(model);
             model.RentalFee = result.RentalFee;
             model.LateFee = result.LateFee;
             model.DamageFee = result.DamageFee;
+            model.DamageReason = result.DamageReason;
+            model.ResultingVehicleStatus = result.NewVehicleStatus;
             model.TotalCharge = result.TotalCharge;
             model.DepositAmount = result.DepositAmount;
             model.AmountDue = result.AmountDue;

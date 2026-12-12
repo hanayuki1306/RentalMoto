@@ -11,7 +11,9 @@ public record ReturnCalculationResult(
     decimal TotalCharge,
     decimal DepositAmount,
     decimal AmountDue,
-    decimal RefundAmount);
+    decimal RefundAmount,
+    VehicleStatus NewVehicleStatus,
+    string? DamageReason);
 
 /// <summary>
 /// MODULE-02: Lap hop dong & thanh toan coc (UC-04).
@@ -139,7 +141,11 @@ public class RentalContractService
     // MODULE-03: Xu ly tra xe, tinh phi thue thuc te va phi tre han
     // ---------------------------------------------------------------
     public async Task<ReturnCalculationResult> ProcessReturnAsync(
-        int contractId, DateTime actualReturnTime, decimal? damageFeeInput)
+        int contractId,
+        DateTime actualReturnTime,
+        decimal? damageFeeInput,
+        VehicleStatus? postReturnVehicleStatus = null,
+        string? damageReasonInput = null)
     {
         var contract = await _context.RentalContracts
             .Include(c => c.Vehicle)
@@ -166,17 +172,49 @@ public class RentalContractService
             throw new InvalidStateException("Phí hư hỏng phải là đơn vị hàng nghìn (chia hết cho 1,000 VND)");
         }
 
+        VehicleStatus targetVehicleStatus;
+        string? cleanDamageReason = null;
+
+        if (damageFee > 0m)
+        {
+            cleanDamageReason = damageReasonInput?.Trim();
+            if (string.IsNullOrWhiteSpace(cleanDamageReason))
+            {
+                throw new InvalidStateException("Vui lòng nhập lý do hư hại khi có thu phí bồi thường");
+            }
+
+            if (cleanDamageReason.Length > 500)
+            {
+                throw new InvalidStateException("Lý do hư hại tối đa 500 ký tự");
+            }
+
+            targetVehicleStatus = postReturnVehicleStatus ?? VehicleStatus.MAINTENANCE;
+            if (targetVehicleStatus != VehicleStatus.MAINTENANCE && targetVehicleStatus != VehicleStatus.INACTIVE)
+            {
+                throw new InvalidStateException("Khi xe có hư hại, vui lòng chọn đưa xe vào Bảo trì hoặc Ngừng hoạt động");
+            }
+        }
+        else
+        {
+            targetVehicleStatus = VehicleStatus.AVAILABLE;
+        }
+
         var (rentalFee, lateFee) = CalculateActualFees(contract, actualReturnTime);
         decimal totalCharge = rentalFee + lateFee + damageFee;
         decimal amountDue = Math.Max(0m, totalCharge - contract.DepositAmount);
         decimal refundAmount = Math.Max(0m, contract.DepositAmount - totalCharge);
 
         contract.ActualReturnTime = actualReturnTime;
-        contract.DamageFee = damageFee > 0 ? damageFee : null;
+        contract.DamageFee = damageFee > 0m ? damageFee : null;
+        contract.DamageReason = cleanDamageReason;
+        contract.PostReturnVehicleStatus = targetVehicleStatus;
         contract.Status = ContractStatus.COMPLETED;
 
         var vehicle = contract.Vehicle!;
-        vehicle.Status = damageFee > 0 ? VehicleStatus.MAINTENANCE : VehicleStatus.AVAILABLE;
+        vehicle.Status = targetVehicleStatus;
+        vehicle.StatusNote = damageFee > 0m
+            ? $"{cleanDamageReason} (Khách bồi thường: {damageFee:N0} VND)"
+            : null;
 
         // Ghi nhan thanh toan quyet toan (FINAL) hoac hoan coc du (REFUND) trong cung 1 transaction
         if (amountDue > 0m)
@@ -209,7 +247,9 @@ public class RentalContractService
             TotalCharge: totalCharge,
             DepositAmount: contract.DepositAmount,
             AmountDue: amountDue,
-            RefundAmount: refundAmount);
+            RefundAmount: refundAmount,
+            NewVehicleStatus: targetVehicleStatus,
+            DamageReason: cleanDamageReason);
     }
 
     private static (decimal rentalFee, decimal lateFee) CalculateActualFees(RentalContract contract, DateTime actualReturnTime)

@@ -37,6 +37,11 @@ public class RentalContract
     [Column(TypeName = "decimal(12,2)")]
     public decimal? DamageFee { get; set; }
 
+    [MaxLength(500)]
+    public string? DamageReason { get; set; }
+
+    public VehicleStatus? PostReturnVehicleStatus { get; set; }
+
     [Required]
     public RentalType RentalType { get; set; } = RentalType.DAILY;
 

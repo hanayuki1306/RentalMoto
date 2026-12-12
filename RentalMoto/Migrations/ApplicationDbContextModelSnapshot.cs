@@ -139,11 +139,19 @@ namespace RentalMoto.Migrations
                     b.Property<decimal?>("DamageFee")
                         .HasColumnType("decimal(12,2)");
 
+                    b.Property<string>("DamageReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
                     b.Property<decimal>("DepositAmount")
                         .HasColumnType("decimal(12,2)");
 
                     b.Property<DateTime>("EndTime")
                         .HasColumnType("datetime2");
+
+                    b.Property<string>("PostReturnVehicleStatus")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
 
                     b.Property<string>("RentalType")
                         .IsRequired()
@@ -300,6 +308,10 @@ namespace RentalMoto.Migrations
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("StatusNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
 
                     b.Property<string>("Type")
                         .HasMaxLength(30)

@@ -27,4 +27,7 @@ public class Vehicle
 
     [Required]
     public VehicleStatus Status { get; set; } = VehicleStatus.AVAILABLE;
+
+    [MaxLength(500)]
+    public string? StatusNote { get; set; }
 }
