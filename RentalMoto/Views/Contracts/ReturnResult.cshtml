@@ -17,15 +17,22 @@
         <h6 class="text-muted text-uppercase small font-weight-bold mb-3">Kết quả tính phí</h6>
         <div class="d-flex justify-content-between align-items-center py-2 border-bottom">
             <span><i class="fas fa-receipt text-muted mr-2"></i>Tiền thuê thực tế</span>
-            <span class="font-weight-bold">@Model.RentalFee?.ToString("N0") đ</span>
+            <span class="font-weight-bold">@Model.RentalFee?.ToString("N0") VND</span>
         </div>
         <div class="d-flex justify-content-between align-items-center py-2 border-bottom">
             <span><i class="fas fa-hourglass-end text-danger mr-2"></i>Phí trễ hạn</span>
-            <span class="font-weight-bold text-danger">@Model.LateFee?.ToString("N0") đ</span>
+            <span class="font-weight-bold text-danger">@Model.LateFee?.ToString("N0") VND</span>
         </div>
+        @if (Model.DamageFee.HasValue && Model.DamageFee.Value > 0)
+        {
+            <div class="d-flex justify-content-between align-items-center py-2 border-bottom">
+                <span><i class="fas fa-tools text-warning mr-2"></i>Phí hư hỏng</span>
+                <span class="font-weight-bold text-warning">@Model.DamageFee.Value.ToString("N0") VND</span>
+            </div>
+        }
         <div class="d-flex justify-content-between align-items-center py-3 mt-1">
             <span class="font-weight-bold"><i class="fas fa-coins text-success mr-2"></i>Số tiền hoàn cọc cho khách</span>
-            <span class="h4 font-weight-bold text-success mb-0">@Model.RefundAmount?.ToString("N0") đ</span>
+            <span class="h4 font-weight-bold text-success mb-0">@Model.RefundAmount?.ToString("N0") VND</span>
         </div>
 
         <a asp-action="Index" class="btn btn-primary px-4 mt-2">

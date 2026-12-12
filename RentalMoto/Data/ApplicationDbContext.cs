@@ -29,6 +29,10 @@ public class ApplicationDbContext : DbContext
             .HasIndex(v => v.LicensePlate)
             .IsUnique();
 
+        modelBuilder.Entity<Customer>()
+            .HasIndex(c => c.IdCardNo)
+            .IsUnique();
+
         modelBuilder.Entity<RentalRequest>()
             .HasOne(r => r.Customer)
             .WithMany()
@@ -81,7 +85,9 @@ public class ApplicationDbContext : DbContext
         modelBuilder.Entity<User>().Property(u => u.Role).HasConversion<string>().HasMaxLength(20);
         modelBuilder.Entity<Vehicle>().Property(v => v.Status).HasConversion<string>().HasMaxLength(20);
         modelBuilder.Entity<RentalRequest>().Property(r => r.Status).HasConversion<string>().HasMaxLength(20);
+        modelBuilder.Entity<RentalRequest>().Property(r => r.RentalType).HasConversion<string>().HasMaxLength(20);
         modelBuilder.Entity<RentalContract>().Property(c => c.Status).HasConversion<string>().HasMaxLength(20);
+        modelBuilder.Entity<RentalContract>().Property(c => c.RentalType).HasConversion<string>().HasMaxLength(20);
         modelBuilder.Entity<Payment>().Property(p => p.PaymentType).HasConversion<string>().HasMaxLength(20);
     }
 }

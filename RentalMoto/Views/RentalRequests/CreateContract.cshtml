@@ -1,4 +1,5 @@
 @model RentalMoto.ViewModels.CreateContractViewModel
+@using RentalMoto.Models
 @{
     ViewData["Title"] = "Lập hợp đồng";
 }
@@ -6,12 +7,23 @@
 <h3 class="font-weight-bold mb-3"><i class="fas fa-file-signature text-primary mr-2"></i>Lập hợp đồng</h3>
 
 <div class="card shadow-sm border-0" style="max-width: 560px;">
-    <div class="card-header bg-white border-0 pt-3">
-        <span class="text-muted">Yêu cầu đặt thuê #@Model.RequestId</span>
-        <div class="d-flex justify-content-between mt-1">
+    <div class="card-header bg-white border-bottom pt-3 pb-3">
+        <div class="d-flex justify-content-between align-items-center">
+            <span class="text-muted">Yêu cầu đặt thuê #@Model.RequestId</span>
+            <span class="badge @(Model.RentalType == RentalType.HOURLY ? "badge-info" : "badge-primary")">
+                @(Model.RentalType == RentalType.HOURLY ? "Thuê theo giờ" : "Thuê theo ngày")
+            </span>
+        </div>
+        <div class="d-flex justify-content-between mt-2">
             <div><i class="fas fa-user-circle text-muted mr-1"></i><b>@Model.CustomerName</b></div>
             <div><i class="fas fa-motorcycle text-muted mr-1"></i><b>@Model.VehicleLicensePlate</b></div>
         </div>
+        @if (Model.EstimatedTotalFee > 0)
+        {
+            <div class="mt-2 small text-muted">
+                Tiền thuê dự kiến: <strong class="text-primary">@Model.EstimatedTotalFee.ToString("N0") VND</strong>
+            </div>
+        }
     </div>
     <div class="card-body">
         <form asp-controller="RentalRequests" asp-action="CreateContract" method="post">
@@ -19,15 +31,36 @@
             <input type="hidden" asp-for="RequestId" />
             <input type="hidden" asp-for="CustomerName" />
             <input type="hidden" asp-for="VehicleLicensePlate" />
+            <input type="hidden" asp-for="RentalType" />
+            <input type="hidden" asp-for="EstimatedTotalFee" />
+            <input type="hidden" asp-for="DepositAmount" id="DepositAmount" />
 
             <div class="form-group">
-                <label asp-for="DepositAmount" class="font-weight-bold text-muted small"></label>
+                <label for="DepositAmountDisplay" class="font-weight-bold text-muted small">
+                    Số tiền đặt cọc (VND) <span class="text-danger">*</span>
+                </label>
                 <div class="input-group">
                     <div class="input-group-prepend"><span class="input-group-text"><i class="fas fa-coins"></i></span></div>
-                    <input asp-for="DepositAmount" class="form-control" />
-                    <div class="input-group-append"><span class="input-group-text">đ</span></div>
+                    <input type="text"
+                           id="DepositAmountDisplay"
+                           class="form-control js-money-input"
+                           inputmode="numeric"
+                           autocomplete="off"
+                           placeholder="Nhập số tiền đặt cọc (VD: 5,000, 55,000, 500,000)"
+                           data-target="#DepositAmount"
+                           data-preview="#depositPreview"
+                           data-error="#depositError"
+                           data-required="true"
+                           data-required-msg="Số tiền đặt cọc không được để trống"
+                           data-min="1000"
+                           data-step="1000" />
+                    <div class="input-group-append"><span class="input-group-text font-weight-bold">VND</span></div>
                 </div>
-                <span asp-validation-for="DepositAmount" class="text-danger small"></span>
+                <div class="d-flex justify-content-between mt-1">
+                    <span asp-validation-for="DepositAmount" id="depositError" class="text-danger small"></span>
+                    <small id="depositPreview" class="text-primary font-weight-bold text-nowrap ml-2"></small>
+                </div>
+                <small class="form-text text-muted">Tối thiểu 1,000 VND và phải là đơn vị hàng nghìn (VD: 3,000, 5,000, 55,000).</small>
             </div>
 
             <div class="mt-4">

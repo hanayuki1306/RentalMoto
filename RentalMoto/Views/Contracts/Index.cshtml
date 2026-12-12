@@ -39,7 +39,7 @@
                             <td><i class="fas fa-motorcycle text-muted mr-1"></i>@c.Vehicle?.LicensePlate</td>
                             <td>@c.StartTime.ToString("dd/MM/yyyy HH:mm")</td>
                             <td>@c.EndTime.ToString("dd/MM/yyyy HH:mm")</td>
-                            <td class="font-weight-bold">@c.DepositAmount.ToString("N0") đ</td>
+                            <td class="font-weight-bold">@c.DepositAmount.ToString("N0") VND</td>
                             <td><span class="badge @meta.badge"><i class="fas @meta.icon mr-1"></i>@c.Status</span></td>
                             <td class="text-right pr-4">
                                 @if (c.Status == ContractStatus.ACTIVE)

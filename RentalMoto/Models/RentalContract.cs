@@ -38,5 +38,8 @@ public class RentalContract
     public decimal? DamageFee { get; set; }
 
     [Required]
+    public RentalType RentalType { get; set; } = RentalType.DAILY;
+
+    [Required]
     public ContractStatus Status { get; set; } = ContractStatus.ACTIVE;
 }

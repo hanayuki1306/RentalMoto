@@ -31,12 +31,13 @@ public class ContractsController : Controller
     {
         var contract = await _rentalContractService.GetByIdAsync(id);
 
+        var now = DateTime.Now;
         var model = new ReturnVehicleViewModel
         {
             ContractId = contract.Id,
             CustomerName = contract.Customer!.FullName,
             VehicleLicensePlate = contract.Vehicle!.LicensePlate,
-            ActualReturnTime = DateTime.Now,
+            ActualReturnTime = new DateTime(now.Year, now.Month, now.Day, now.Hour, now.Minute, 0),
         };
         return View(model);
     }

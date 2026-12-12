@@ -16,7 +16,12 @@ public class RentalRequestService
         _context = context;
     }
 
-    public async Task<RentalRequest> CreateAsync(int customerId, int vehicleId, DateTime requestedStart, DateTime requestedEnd)
+    public async Task<RentalRequest> CreateAsync(
+        int customerId,
+        int vehicleId,
+        DateTime requestedStart,
+        DateTime requestedEnd,
+        RentalType rentalType = RentalType.DAILY)
     {
         if (requestedEnd <= requestedStart)
         {
@@ -34,9 +39,17 @@ public class RentalRequestService
             throw new ConflictException($"Xe hiện không khả dụng để đặt thuê (trạng thái: {vehicle.Status})");
         }
 
+        bool hasPending = await _context.RentalRequests.AnyAsync(r =>
+            r.VehicleId == vehicleId && r.Status == RequestStatus.PENDING);
+
+        if (hasPending)
+        {
+            throw new ConflictException("Xe hiện đang có yêu cầu đặt thuê chờ xác nhận");
+        }
+
         bool hasOverlap = await _context.RentalRequests.AnyAsync(r =>
             r.VehicleId == vehicleId &&
-            (r.Status == RequestStatus.PENDING || r.Status == RequestStatus.CONFIRMED) &&
+            r.Status == RequestStatus.CONFIRMED &&
             r.RequestedStart < requestedEnd &&
             r.RequestedEnd > requestedStart);
 
@@ -51,6 +64,7 @@ public class RentalRequestService
             VehicleId = vehicleId,
             RequestedStart = requestedStart,
             RequestedEnd = requestedEnd,
+            RentalType = rentalType,
             Status = RequestStatus.PENDING,
             CreatedAt = DateTime.Now,
         };

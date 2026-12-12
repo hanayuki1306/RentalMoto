@@ -1,54 +1,772 @@
 @model RentalMoto.ViewModels.CreateRentalRequestViewModel
+@using RentalMoto.Models
+@using RentalMoto.Services
+@using System.Globalization
 @{
     ViewData["Title"] = "Đặt thuê xe";
+    bool isStaffOrManager = User.IsInRole("STAFF") || User.IsInRole("MANAGER");
+    bool hasSelectedCustomer = Model.CustomerId.HasValue && Model.CustomerId.Value > 0 && !string.IsNullOrEmpty(Model.SelectedCustomerName);
+    decimal lateFeePerHour = RentalContractService.LateFeePerHour;
 }
 
 <h3 class="font-weight-bold mb-3"><i class="fas fa-calendar-check text-primary mr-2"></i>Đặt thuê xe</h3>
 
-<div class="card shadow-sm border-0" style="max-width: 560px;">
-    <div class="card-header bg-white border-0 pt-3">
-        <span class="text-muted">Xe được chọn</span>
-        <h5 class="font-weight-bold mb-0"><i class="fas fa-motorcycle text-primary mr-2"></i>@Model.VehicleLicensePlate</h5>
+<div class="card shadow-sm border-0" style="max-width: 680px;">
+    <div class="card-header bg-white border-bottom pt-3 pb-3">
+        <div class="d-flex justify-content-between align-items-start flex-wrap">
+            <div>
+                <span class="text-muted small">Xe được chọn</span>
+                <h5 class="font-weight-bold mb-0">
+                    <i class="fas fa-motorcycle text-primary mr-2"></i>@Model.VehicleLicensePlate
+                    @if (!string.IsNullOrWhiteSpace(Model.VehicleDisplayName))
+                    {
+                        <span class="text-muted font-weight-normal small ml-1">(@Model.VehicleDisplayName)</span>
+                    }
+                </h5>
+            </div>
+            <div class="text-right mt-2 mt-sm-0">
+                <div class="font-weight-bold text-primary">@Model.DailyPrice.ToString("N0") VND<small class="text-muted font-weight-normal">/ngày</small></div>
+                <div class="small text-muted">@Model.HourlyPrice.ToString("N0") VND/giờ</div>
+            </div>
+        </div>
     </div>
     <div class="card-body">
-        <form asp-controller="Vehicles" asp-action="Rent" method="post">
-            <div asp-validation-summary="ModelOnly" class="text-danger mb-2"></div>
+        <form id="rentForm" asp-controller="Vehicles" asp-action="Rent" method="post">
+            <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2 small" style="@(ViewData.ModelState.ErrorCount > 0 && ViewData.ModelState[string.Empty]?.Errors.Count > 0 ? "" : "display:none;")"></div>
             <input type="hidden" asp-for="VehicleId" />
             <input type="hidden" asp-for="VehicleLicensePlate" />
+            <input type="hidden" asp-for="VehicleDisplayName" />
+            <input type="hidden" asp-for="DailyPrice" />
+            <input type="hidden" asp-for="HourlyPrice" />
+            <input type="hidden" asp-for="CustomerId" id="CustomerId" />
 
+            <!-- ============ CHON / HIEN THI KHACH HANG ============ -->
             <div class="form-group">
-                <label asp-for="CustomerId" class="font-weight-bold text-muted small"></label>
-                <div class="input-group">
-                    <div class="input-group-prepend"><span class="input-group-text"><i class="fas fa-user"></i></span></div>
-                    <input asp-for="CustomerId" class="form-control" placeholder="Nhập mã khách hàng đã đăng ký" />
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                    <label asp-for="CustomerId" class="font-weight-bold text-muted small mb-0">
+                        Khách hàng <span class="text-danger">*</span>
+                    </label>
+                    @if (isStaffOrManager)
+                    {
+                        <button type="button" class="btn btn-outline-success btn-xs px-2 py-1" id="btnOpenNewCustomerModal">
+                            <i class="fas fa-user-plus mr-1"></i>Khách hàng mới ?
+                        </button>
+                    }
                 </div>
-                <span asp-validation-for="CustomerId" class="text-danger small"></span>
+
+                @if (isStaffOrManager)
+                {
+                    <!-- Card hien thi khach hang da chon (STAFF/MANAGER) -->
+                    <div id="selectedCustomerBox" class="alert alert-light border py-2 px-3 mb-2 @(hasSelectedCustomer ? "" : "d-none")">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div>
+                                <div class="font-weight-bold text-dark">
+                                    <i class="fas fa-user-check text-success mr-1"></i>
+                                    <span id="selectedCustomerName">@Model.SelectedCustomerName</span>
+                                </div>
+                                <div class="small text-muted">
+                                    CCCD: <span id="selectedCustomerIdCard">@Model.SelectedCustomerIdCard</span>
+                                    <span class="mx-1">&bull;</span>
+                                    SĐT: <span id="selectedCustomerPhone">@(string.IsNullOrWhiteSpace(Model.SelectedCustomerPhone) ? "Chưa cập nhật" : Model.SelectedCustomerPhone)</span>
+                                </div>
+                            </div>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" id="btnChangeCustomer">
+                                <i class="fas fa-exchange-alt mr-1"></i>Đổi khách
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Thanh tim kiem khach hang (chi STAFF/MANAGER) -->
+                    <div id="customerSearchArea" class="position-relative @(hasSelectedCustomer ? "d-none" : "")">
+                        <div class="input-group">
+                            <div class="input-group-prepend">
+                                <span class="input-group-text"><i class="fas fa-search"></i></span>
+                            </div>
+                            <input type="text"
+                                   id="customerSearchInput"
+                                   class="form-control"
+                                   placeholder="Tìm theo họ tên hoặc số điện thoại khách hàng..."
+                                   autocomplete="off" />
+                        </div>
+                        <div id="customerSearchResults"
+                             class="list-group shadow-sm position-absolute w-100 mt-1"
+                             style="z-index: 1050; max-height: 240px; overflow-y: auto; display: none;">
+                        </div>
+                        <small class="form-text text-muted">
+                            Nhập tên hoặc SĐT để tìm khách hàng đã có, hoặc bấm <strong>Khách hàng mới ?</strong> để tạo nhanh.
+                        </small>
+                    </div>
+                }
+                else
+                {
+                    @if (hasSelectedCustomer)
+                    {
+                        <div class="alert alert-light border py-2 px-3 mb-1">
+                            <div class="font-weight-bold text-dark">
+                                <i class="fas fa-user-circle text-primary mr-1"></i>
+                                @Model.SelectedCustomerName
+                            </div>
+                            <div class="small text-muted">
+                                CCCD: @Model.SelectedCustomerIdCard
+                                <span class="mx-1">&bull;</span>
+                                SĐT: @(string.IsNullOrWhiteSpace(Model.SelectedCustomerPhone) ? "Chưa cập nhật" : Model.SelectedCustomerPhone)
+                            </div>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="alert alert-warning py-2 px-3 small mb-1">
+                            <i class="fas fa-exclamation-triangle mr-1"></i>
+                            Tài khoản của bạn chưa liên kết hồ sơ khách hàng. Vui lòng liên hệ nhân viên cửa hàng để được hỗ trợ đặt xe.
+                        </div>
+                    }
+                }
+
+                <span asp-validation-for="CustomerId" id="customerIdError" class="text-danger small d-block mt-1"></span>
             </div>
+
+            <!-- ============ HINH THUC THUE (THEO NGAY / THEO GIO) ============ -->
+            <div class="form-group">
+                <label class="font-weight-bold text-muted small d-block mb-2">
+                    Hình thức thuê <span class="text-danger">*</span>
+                </label>
+                <div class="row">
+                    <div class="col-sm-6 mb-2 mb-sm-0">
+                        <label class="rental-type-option card border mb-0 p-2 px-3 @(Model.RentalType == RentalType.DAILY ? "active" : "")" for="rentalTypeDaily">
+                            <div class="d-flex align-items-center">
+                                <input type="radio"
+                                       id="rentalTypeDaily"
+                                       name="RentalType"
+                                       value="@RentalType.DAILY"
+                                       class="mr-2"
+                                       @(Model.RentalType == RentalType.DAILY ? "checked" : "") />
+                                <div>
+                                    <div class="font-weight-bold text-dark"><i class="fas fa-calendar-day text-primary mr-1"></i>Thuê theo ngày</div>
+                                    <div class="small text-muted">@Model.DailyPrice.ToString("N0") VND / ngày (24 giờ)</div>
+                                </div>
+                            </div>
+                        </label>
+                    </div>
+                    <div class="col-sm-6">
+                        <label class="rental-type-option card border mb-0 p-2 px-3 @(Model.RentalType == RentalType.HOURLY ? "active" : "")" for="rentalTypeHourly">
+                            <div class="d-flex align-items-center">
+                                <input type="radio"
+                                       id="rentalTypeHourly"
+                                       name="RentalType"
+                                       value="@RentalType.HOURLY"
+                                       class="mr-2"
+                                       @(Model.RentalType == RentalType.HOURLY ? "checked" : "") />
+                                <div>
+                                    <div class="font-weight-bold text-dark"><i class="fas fa-clock text-primary mr-1"></i>Thuê theo giờ</div>
+                                    <div class="small text-muted">@Model.HourlyPrice.ToString("N0") VND / giờ</div>
+                                </div>
+                            </div>
+                        </label>
+                    </div>
+                </div>
+                <small id="rentalRuleHint" class="form-text text-muted mt-1"></small>
+            </div>
+
+            <!-- ============ THOI GIAN THUE ============ -->
             <div class="form-group">
                 <label asp-for="RequestedStart" class="font-weight-bold text-muted small"></label>
                 <div class="input-group">
                     <div class="input-group-prepend"><span class="input-group-text"><i class="fas fa-calendar-plus"></i></span></div>
-                    <input asp-for="RequestedStart" class="form-control" type="datetime-local" />
+                    <input asp-for="RequestedStart" asp-format="{0:yyyy-MM-ddTHH:mm}" id="RequestedStart" class="form-control" type="datetime-local" />
                 </div>
                 <span asp-validation-for="RequestedStart" class="text-danger small"></span>
             </div>
+
             <div class="form-group">
-                <label asp-for="RequestedEnd" class="font-weight-bold text-muted small"></label>
+                <div class="d-flex justify-content-between align-items-center mb-1 flex-wrap">
+                    <label asp-for="RequestedEnd" class="font-weight-bold text-muted small mb-0"></label>
+                    <div id="quickDurationButtons" class="btn-group btn-group-sm"></div>
+                </div>
                 <div class="input-group">
                     <div class="input-group-prepend"><span class="input-group-text"><i class="fas fa-calendar-minus"></i></span></div>
-                    <input asp-for="RequestedEnd" class="form-control" type="datetime-local" />
+                    <input asp-for="RequestedEnd" asp-format="{0:yyyy-MM-ddTHH:mm}" id="RequestedEnd" class="form-control" type="datetime-local" />
                 </div>
                 <span asp-validation-for="RequestedEnd" class="text-danger small"></span>
             </div>
 
+            <!-- ============ SO TIEN DU KIEN PHAI TRA ============ -->
+            <div id="estimateBox" class="card bg-light border mb-3">
+                <div class="card-body py-3 px-3">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="font-weight-bold text-uppercase small text-muted">
+                            <i class="fas fa-calculator text-primary mr-1"></i>Dự kiến số tiền phải trả
+                        </span>
+                        <span id="estModeBadge" class="badge badge-primary">Theo ngày</span>
+                    </div>
+
+                    <div id="estInvalidWarning" class="alert alert-danger py-2 px-3 small mb-0 d-none">
+                        <i class="fas fa-exclamation-circle mr-1"></i>Thời điểm trả xe phải sau thời điểm nhận xe.
+                    </div>
+
+                    <div id="estDetails">
+                        <div class="d-flex justify-content-between small py-1">
+                            <span class="text-muted">Thời lượng dự kiến:</span>
+                            <span id="estDurationText" class="font-weight-bold text-dark">—</span>
+                        </div>
+                        <div class="d-flex justify-content-between small py-1">
+                            <span class="text-muted" id="estBaseLabel">Tiền thuê:</span>
+                            <span id="estBaseFee" class="font-weight-bold text-dark">0 VND</span>
+                        </div>
+                        <div id="estOvertimeRow" class="d-none">
+                            <div class="d-flex justify-content-between small py-1 text-danger">
+                                <span id="estOvertimeLabel">Phí quá khung giờ bàn giao:</span>
+                                <span id="estOvertimeFee" class="font-weight-bold">+ 0 VND</span>
+                            </div>
+                            <div class="small text-warning mt-1" id="estOvertimeNote" style="color: #b45309 !important;"></div>
+                        </div>
+                        <hr class="my-2" />
+                        <div class="d-flex justify-content-between align-items-center">
+                            <span class="font-weight-bold text-dark">Tổng tiền dự kiến:</span>
+                            <span id="estTotalFee" class="h5 font-weight-bold text-primary mb-0">0 VND</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
             <div class="mt-4">
-                <button type="submit" class="btn btn-primary px-4"><i class="fas fa-paper-plane mr-1"></i>Gửi yêu cầu đặt thuê</button>
+                <button type="submit" class="btn btn-primary px-4" @(!isStaffOrManager && !hasSelectedCustomer ? "disabled" : "")>
+                    <i class="fas fa-paper-plane mr-1"></i>Gửi yêu cầu đặt thuê
+                </button>
                 <a asp-action="Index" class="btn btn-outline-secondary px-4">Hủy</a>
             </div>
         </form>
     </div>
 </div>
 
+@if (isStaffOrManager)
+{
+    <!-- ============ MODAL TAO KHACH HANG MOI (CHI STAFF/MANAGER) ============ -->
+    <div class="modal fade" id="newCustomerModal" tabindex="-1" role="dialog" aria-labelledby="newCustomerModalLabel" aria-hidden="true">
+        <div class="modal-dialog" role="document">
+            <div class="modal-content border-0 shadow">
+                <div class="modal-header bg-primary text-white">
+                    <h5 class="modal-title font-weight-bold" id="newCustomerModalLabel">
+                        <i class="fas fa-user-plus mr-2"></i>Thêm khách hàng mới
+                    </h5>
+                    <button type="button" class="close text-white" data-bs-dismiss="modal" data-dismiss="modal" aria-label="Đóng">
+                        <span aria-hidden="true">&times;</span>
+                    </button>
+                </div>
+                <form id="newCustomerForm" novalidate>
+                    <div class="modal-body">
+                        <div id="newCustomerGeneralError" class="alert alert-danger py-2 small d-none"></div>
+
+                        <div class="form-group">
+                            <label for="newFullName" class="font-weight-bold small text-muted">
+                                Họ và tên <span class="text-danger">*</span>
+                            </label>
+                            <input type="text" id="newFullName" name="FullName" class="form-control" maxlength="100" placeholder="Ví dụ: Nguyễn Văn An" required />
+                            <div class="invalid-feedback" id="errFullName"></div>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="newIdCardNo" class="font-weight-bold small text-muted">
+                                Căn cước công dân (CCCD) <span class="text-danger">*</span>
+                            </label>
+                            <input type="text" id="newIdCardNo" name="IdCardNo" class="form-control" maxlength="12" inputmode="numeric" placeholder="Nhập đúng 9 hoặc 12 chữ số" required />
+                            <div class="invalid-feedback" id="errIdCardNo"></div>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="newPhone" class="font-weight-bold small text-muted">
+                                Số điện thoại <span class="font-weight-normal">(không bắt buộc)</span>
+                            </label>
+                            <input type="text" id="newPhone" name="Phone" class="form-control" maxlength="20" placeholder="Ví dụ: 0912345678" />
+                            <div class="invalid-feedback" id="errPhone"></div>
+                        </div>
+
+                        <div class="form-group mb-0">
+                            <div class="d-flex justify-content-between">
+                                <label for="newAddress" class="font-weight-bold small text-muted">
+                                    Địa chỉ <span class="font-weight-normal">(không bắt buộc)</span>
+                                </label>
+                                <small class="text-muted"><span id="addressCharCount">0</span> / 250 ký tự</small>
+                            </div>
+                            <textarea id="newAddress" name="Address" class="form-control" rows="3" maxlength="250" placeholder="Nhập địa chỉ liên hệ (tối đa 250 ký tự)"></textarea>
+                            <div class="invalid-feedback" id="errAddress"></div>
+                        </div>
+                    </div>
+                    <div class="modal-footer bg-light">
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal" data-dismiss="modal">Đóng</button>
+                        <button type="submit" class="btn btn-success" id="btnSaveNewCustomer">
+                            <i class="fas fa-check mr-1"></i>Tạo &amp; Chọn khách hàng
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+}
+
+<style>
+    .rental-type-option {
+        cursor: pointer;
+        transition: border-color .15s ease, background-color .15s ease;
+    }
+    .rental-type-option.active {
+        border-color: #007bff !important;
+        background-color: #f0f7ff;
+    }
+</style>
+
 @section Scripts {
     @{ await Html.RenderPartialAsync("_ValidationScriptsPartial"); }
+    <script>
+        // ============ TINH TIEN DU KIEN REALTIME (THEO NGAY / THEO GIO) ============
+        (function () {
+            const dailyPrice = parseFloat('@Model.DailyPrice.ToString(CultureInfo.InvariantCulture)') || 0;
+            const hourlyPrice = parseFloat('@Model.HourlyPrice.ToString(CultureInfo.InvariantCulture)') || 0;
+            const lateFeePerHour = parseFloat('@lateFeePerHour.ToString(CultureInfo.InvariantCulture)') || 20000;
+
+            const $startInput = $('#RequestedStart');
+            const $endInput = $('#RequestedEnd');
+            const $quickBtns = $('#quickDurationButtons');
+            const $ruleHint = $('#rentalRuleHint');
+
+            const $estModeBadge = $('#estModeBadge');
+            const $estInvalid = $('#estInvalidWarning');
+            const $estDetails = $('#estDetails');
+            const $estDurationText = $('#estDurationText');
+            const $estBaseLabel = $('#estBaseLabel');
+            const $estBaseFee = $('#estBaseFee');
+            const $estOvertimeRow = $('#estOvertimeRow');
+            const $estOvertimeLabel = $('#estOvertimeLabel');
+            const $estOvertimeFee = $('#estOvertimeFee');
+            const $estOvertimeNote = $('#estOvertimeNote');
+            const $estTotalFee = $('#estTotalFee');
+
+            function formatVnd(amount) {
+                return Math.round(amount).toLocaleString('en-US') + ' VND';
+            }
+
+            function formatDateTimeLocal(date) {
+                const pad = n => String(n).padStart(2, '0');
+                return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+            }
+
+            function formatDateTimeDisplay(date) {
+                const pad = n => String(n).padStart(2, '0');
+                return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+            }
+
+            function getRentalType() {
+                return $('input[name="RentalType"]:checked').val() || 'DAILY';
+            }
+
+            function renderQuickButtons(type) {
+                $quickBtns.empty();
+                const presets = type === 'HOURLY'
+                    ? [
+                        { label: '+2 giờ', hours: 2 },
+                        { label: '+4 giờ', hours: 4 },
+                        { label: '+6 giờ', hours: 6 },
+                        { label: '+8 giờ', hours: 8 }
+                    ]
+                    : [
+                        { label: '+1 ngày', hours: 24 },
+                        { label: '+2 ngày', hours: 48 },
+                        { label: '+3 ngày', hours: 72 },
+                        { label: '+7 ngày', hours: 168 }
+                    ];
+
+                presets.forEach(function (p) {
+                    const $btn = $(`<button type="button" class="btn btn-outline-primary py-0 px-2">${p.label}</button>`);
+                    $btn.on('click', function () {
+                        const start = new Date($startInput.val());
+                        if (isNaN(start.getTime())) return;
+                        const end = new Date(start.getTime() + p.hours * 3600 * 1000);
+                        $endInput.val(formatDateTimeLocal(end));
+                        updateEstimate();
+                    });
+                    $quickBtns.append($btn);
+                });
+            }
+
+            function updateModeUI(adjustEndIfNeeded) {
+                const type = getRentalType();
+                $('.rental-type-option').removeClass('active');
+                $(`input[name="RentalType"]:checked`).closest('.rental-type-option').addClass('active');
+
+                if (type === 'HOURLY') {
+                    $estModeBadge.text('Theo giờ').removeClass('badge-primary').addClass('badge-info');
+                    $ruleHint.html(`Thuê theo giờ tính đơn giá <strong>${formatVnd(hourlyPrice)}/giờ</strong> (làm tròn lên theo giờ, tối thiểu 1 giờ). Trả sau giờ hẹn tính phạt <strong>${formatVnd(lateFeePerHour)}/giờ</strong>.`);
+                } else {
+                    $estModeBadge.text('Theo ngày').removeClass('badge-info').addClass('badge-primary');
+                    $ruleHint.html(`Thuê theo ngày cần bàn giao <strong>≤ cùng khung giờ nhận xe</strong> trong tương lai; quá khung giờ đó sẽ tính thêm phí phạt <strong>${formatVnd(lateFeePerHour)}/giờ</strong>.`);
+                }
+
+                renderQuickButtons(type);
+
+                if (adjustEndIfNeeded) {
+                    const start = new Date($startInput.val());
+                    if (!isNaN(start.getTime())) {
+                        const defaultHours = type === 'HOURLY' ? 2 : 24;
+                        $endInput.val(formatDateTimeLocal(new Date(start.getTime() + defaultHours * 3600 * 1000)));
+                    }
+                }
+
+                updateEstimate();
+            }
+
+            function updateEstimate() {
+                const type = getRentalType();
+                const start = new Date($startInput.val());
+                const end = new Date($endInput.val());
+
+                if (isNaN(start.getTime()) || isNaN(end.getTime()) || end <= start) {
+                    $estInvalid.removeClass('d-none');
+                    $estDetails.addClass('d-none');
+                    return;
+                }
+
+                $estInvalid.addClass('d-none');
+                $estDetails.removeClass('d-none');
+
+                const totalHours = (end.getTime() - start.getTime()) / (3600 * 1000);
+
+                if (type === 'HOURLY') {
+                    const billedHours = Math.max(1, Math.ceil(totalHours));
+                    const baseFee = billedHours * hourlyPrice;
+
+                    $estDurationText.text(`${billedHours} giờ`);
+                    $estBaseLabel.text(`Tiền thuê (${billedHours} giờ × ${formatVnd(hourlyPrice)}):`);
+                    $estBaseFee.text(formatVnd(baseFee));
+                    $estOvertimeRow.addClass('d-none');
+                    $estTotalFee.text(formatVnd(baseFee));
+                    return;
+                }
+
+                // Thue theo ngay
+                if (totalHours <= 24) {
+                    const deadline = new Date(start.getTime() + 24 * 3600 * 1000);
+                    $estDurationText.text(`1 ngày (hạn bàn giao ≤ ${formatDateTimeDisplay(deadline)})`);
+                    $estBaseLabel.text(`Tiền thuê (1 ngày × ${formatVnd(dailyPrice)}):`);
+                    $estBaseFee.text(formatVnd(dailyPrice));
+                    $estOvertimeRow.addClass('d-none');
+                    $estTotalFee.text(formatVnd(dailyPrice));
+                    return;
+                }
+
+                const fullDays = Math.floor(totalHours / 24);
+                const extraHours = totalHours - fullDays * 24;
+                const overtimeHours = extraHours > 0 ? Math.ceil(extraHours) : 0;
+                const deadline = new Date(start.getTime() + fullDays * 24 * 3600 * 1000);
+
+                const baseFee = fullDays * dailyPrice;
+                const overtimeFee = overtimeHours * lateFeePerHour;
+                const totalFee = baseFee + overtimeFee;
+
+                if (overtimeHours > 0) {
+                    $estDurationText.text(`${fullDays} ngày + quá ${overtimeHours} giờ`);
+                    $estBaseLabel.text(`Tiền thuê (${fullDays} ngày × ${formatVnd(dailyPrice)}):`);
+                    $estBaseFee.text(formatVnd(baseFee));
+                    $estOvertimeLabel.text(`Phí quá giờ (${overtimeHours} giờ × ${formatVnd(lateFeePerHour)}):`);
+                    $estOvertimeFee.text(`+ ${formatVnd(overtimeFee)}`);
+                    $estOvertimeNote.html(`<i class="fas fa-exclamation-triangle mr-1"></i>Mốc bàn giao ${fullDays} ngày là <strong>≤ ${formatDateTimeDisplay(deadline)}</strong>. Trả sau mốc này sẽ phát sinh phí phạt theo giờ.`);
+                    $estOvertimeRow.removeClass('d-none');
+                } else {
+                    $estDurationText.text(`${fullDays} ngày (hạn bàn giao ≤ ${formatDateTimeDisplay(deadline)})`);
+                    $estBaseLabel.text(`Tiền thuê (${fullDays} ngày × ${formatVnd(dailyPrice)}):`);
+                    $estBaseFee.text(formatVnd(baseFee));
+                    $estOvertimeRow.addClass('d-none');
+                }
+
+                $estTotalFee.text(formatVnd(totalFee));
+            }
+
+            $('input[name="RentalType"]').on('change', function () {
+                updateModeUI(true);
+            });
+
+            $startInput.on('change input', updateEstimate);
+            $endInput.on('change input', updateEstimate);
+
+            updateModeUI(false);
+        })();
+    </script>
+
+    @if (isStaffOrManager)
+    {
+        <script>
+            (function () {
+                const searchUrl = '@Url.Action("Search", "Customers")';
+                const quickCreateUrl = '@Url.Action("QuickCreate", "Customers")';
+                const idCardPattern = /^([0-9]{9}|[0-9]{12})$/;
+
+                const $customerId = $('#CustomerId');
+                const $customerIdError = $('#customerIdError');
+                const $selectedBox = $('#selectedCustomerBox');
+                const $selectedName = $('#selectedCustomerName');
+                const $selectedIdCard = $('#selectedCustomerIdCard');
+                const $selectedPhone = $('#selectedCustomerPhone');
+
+                const $searchArea = $('#customerSearchArea');
+                const $searchInput = $('#customerSearchInput');
+                const $searchResults = $('#customerSearchResults');
+
+                const modalEl = document.getElementById('newCustomerModal');
+                const modalInstance = modalEl && window.bootstrap ? bootstrap.Modal.getOrCreateInstance(modalEl) : null;
+                const $newForm = $('#newCustomerForm');
+
+                function showNewCustomerModal() {
+                    if (modalInstance) {
+                        modalInstance.show();
+                    } else if (modalEl && typeof $(modalEl).modal === 'function') {
+                        $(modalEl).modal('show');
+                    }
+                }
+
+                function hideNewCustomerModal() {
+                    if (modalInstance) {
+                        modalInstance.hide();
+                    } else if (modalEl && typeof $(modalEl).modal === 'function') {
+                        $(modalEl).modal('hide');
+                    }
+                }
+                const $newGeneralError = $('#newCustomerGeneralError');
+                const $newFullName = $('#newFullName');
+                const $newIdCardNo = $('#newIdCardNo');
+                const $newPhone = $('#newPhone');
+                const $newAddress = $('#newAddress');
+                const $addressCharCount = $('#addressCharCount');
+                const $btnSave = $('#btnSaveNewCustomer');
+
+                let searchTimer = null;
+
+                function escapeHtml(str) {
+                    return $('<div>').text(str || '').html();
+                }
+
+                function selectCustomer(c) {
+                    $customerId.val(c.id);
+                    $selectedName.text(c.fullName);
+                    $selectedIdCard.text(c.idCardNo || '—');
+                    $selectedPhone.text(c.phone && c.phone.trim() ? c.phone : 'Chưa cập nhật');
+
+                    $selectedBox.removeClass('d-none');
+                    $searchArea.addClass('d-none');
+                    $searchResults.hide().empty();
+                    $customerIdError.text('');
+                }
+
+                function clearCustomerSelection() {
+                    $customerId.val('');
+                    $selectedBox.addClass('d-none');
+                    $searchArea.removeClass('d-none');
+                    $searchInput.val('').focus();
+                    fetchCustomers('');
+                }
+
+                function renderResults(customers, keyword) {
+                    $searchResults.empty();
+
+                    if (!customers || customers.length === 0) {
+                        const msg = keyword
+                            ? `Không tìm thấy khách hàng khớp "${escapeHtml(keyword)}"`
+                            : 'Chưa có khách hàng nào trong hệ thống';
+
+                        $searchResults.append(`
+                            <div class="list-group-item text-center py-3">
+                                <div class="text-muted small mb-2">${msg}</div>
+                                <button type="button" class="btn btn-sm btn-success js-open-create-from-search">
+                                    <i class="fas fa-user-plus mr-1"></i>Tạo khách hàng mới ?
+                                </button>
+                            </div>
+                        `);
+                        $searchResults.show();
+                        return;
+                    }
+
+                    customers.forEach(function (c) {
+                        const phoneDisplay = c.phone && c.phone.trim() ? escapeHtml(c.phone) : 'Chưa có SĐT';
+                        const $item = $(`
+                            <button type="button" class="list-group-item list-group-item-action py-2 text-left">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <span class="font-weight-bold text-dark">${escapeHtml(c.fullName)}</span>
+                                    <span class="badge badge-light border">CCCD: ${escapeHtml(c.idCardNo)}</span>
+                                </div>
+                                <div class="small text-muted">
+                                    <i class="fas fa-phone-alt mr-1"></i>${phoneDisplay}
+                                    ${c.address ? ` &bull; ${escapeHtml(c.address)}` : ''}
+                                </div>
+                            </button>
+                        `);
+                        $item.on('click', function () {
+                            selectCustomer(c);
+                        });
+                        $searchResults.append($item);
+                    });
+
+                    $searchResults.show();
+                }
+
+                async function fetchCustomers(keyword) {
+                    try {
+                        const resp = await fetch(`${searchUrl}?q=${encodeURIComponent(keyword)}`, {
+                            headers: { 'Accept': 'application/json' }
+                        });
+                        if (!resp.ok) return;
+                        const data = await resp.json();
+                        renderResults(data, keyword);
+                    } catch (err) {
+                        console.error('Customer search error:', err);
+                    }
+                }
+
+                $searchInput.on('focus', function () {
+                    fetchCustomers($(this).val().trim());
+                });
+
+                $searchInput.on('input', function () {
+                    const keyword = $(this).val().trim();
+                    clearTimeout(searchTimer);
+                    searchTimer = setTimeout(function () {
+                        fetchCustomers(keyword);
+                    }, 250);
+                });
+
+                $searchResults.on('click', '.js-open-create-from-search', function () {
+                    const typed = $searchInput.val().trim();
+                    $searchResults.hide();
+                    resetModalErrors();
+                    $newForm[0].reset();
+                    $addressCharCount.text('0');
+                    if (typed) {
+                        if (/^[0-9+\s-]+$/.test(typed)) {
+                            $newPhone.val(typed);
+                        } else {
+                            $newFullName.val(typed);
+                        }
+                    }
+                    showNewCustomerModal();
+                });
+
+                $(document).on('click', function (e) {
+                    if (!$(e.target).closest('#customerSearchArea').length) {
+                        $searchResults.hide();
+                    }
+                });
+
+                $('#btnChangeCustomer').on('click', clearCustomerSelection);
+
+                $('#btnOpenNewCustomerModal').on('click', function () {
+                    resetModalErrors();
+                    $newForm[0].reset();
+                    $addressCharCount.text('0');
+                    showNewCustomerModal();
+                });
+
+                if (modalEl) {
+                    modalEl.addEventListener('shown.bs.modal', function () {
+                        $newFullName.focus();
+                    });
+                }
+
+                $newAddress.on('input', function () {
+                    $addressCharCount.text($(this).val().length);
+                });
+
+                function resetModalErrors() {
+                    $newGeneralError.addClass('d-none').text('');
+                    $newForm.find('.form-control').removeClass('is-invalid');
+                    $newForm.find('.invalid-feedback').text('');
+                }
+
+                function setFieldError(field, message) {
+                    const map = {
+                        FullName: [$newFullName, $('#errFullName')],
+                        IdCardNo: [$newIdCardNo, $('#errIdCardNo')],
+                        Phone: [$newPhone, $('#errPhone')],
+                        Address: [$newAddress, $('#errAddress')],
+                    };
+                    if (map[field]) {
+                        map[field][0].addClass('is-invalid');
+                        map[field][1].text(message);
+                    }
+                }
+
+                $newForm.on('submit', async function (e) {
+                    e.preventDefault();
+                    resetModalErrors();
+
+                    const fullName = $newFullName.val().trim();
+                    const idCardNo = $newIdCardNo.val().trim();
+                    const phone = $newPhone.val().trim();
+                    const address = $newAddress.val().trim();
+
+                    let valid = true;
+                    if (!fullName) {
+                        setFieldError('FullName', 'Họ tên không được để trống');
+                        valid = false;
+                    }
+                    if (!idCardNo) {
+                        setFieldError('IdCardNo', 'Số Căn cước công dân không được để trống');
+                        valid = false;
+                    } else if (!idCardPattern.test(idCardNo)) {
+                        setFieldError('IdCardNo', 'Số CCCD/CMND chỉ gồm chữ số và phải dài đúng 9 hoặc 12 số');
+                        valid = false;
+                    }
+                    if (address.length > 250) {
+                        setFieldError('Address', 'Địa chỉ tối đa 250 ký tự');
+                        valid = false;
+                    }
+
+                    if (!valid) return;
+
+                    const token = $('#rentForm input[name="__RequestVerificationToken"]').val();
+                    const body = new URLSearchParams();
+                    body.append('__RequestVerificationToken', token || '');
+                    body.append('FullName', fullName);
+                    body.append('IdCardNo', idCardNo);
+                    body.append('Phone', phone);
+                    body.append('Address', address);
+
+                    $btnSave.prop('disabled', true);
+                    try {
+                        const resp = await fetch(quickCreateUrl, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+                            body: body.toString()
+                        });
+
+                        const data = await resp.json();
+                        if (!resp.ok) {
+                            if (data.errors) {
+                                Object.keys(data.errors).forEach(function (key) {
+                                    if (data.errors[key] && data.errors[key].length > 0) {
+                                        setFieldError(key, data.errors[key][0]);
+                                    }
+                                });
+                            }
+                            if (data.message && !data.errors) {
+                                $newGeneralError.removeClass('d-none').text(data.message);
+                            }
+                            return;
+                        }
+
+                        selectCustomer(data);
+                        hideNewCustomerModal();
+                    } catch (err) {
+                        $newGeneralError.removeClass('d-none').text('Không thể tạo khách hàng lúc này. Vui lòng thử lại.');
+                    } finally {
+                        $btnSave.prop('disabled', false);
+                    }
+                });
+
+                $('#rentForm').on('submit', function (e) {
+                    const cid = parseInt($customerId.val(), 10);
+                    if (!cid || cid <= 0) {
+                        e.preventDefault();
+                        $customerIdError.text('Vui lòng tìm và chọn khách hàng (hoặc tạo khách hàng mới)');
+                        $searchInput.focus();
+                    }
+                });
+            })();
+        </script>
+    }
 }

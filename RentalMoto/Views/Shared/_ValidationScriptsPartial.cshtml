@@ -1,2 +1,15 @@
-﻿<script src="~/lib/jquery-validation/dist/jquery.validate.min.js"></script>
-<script src="~/lib/jquery-validation-unobtrusive/dist/jquery.validate.unobtrusive.min.js"></script>
+﻿<script>
+    if (window.jQuery && $.validator) {
+        $.extend($.validator.messages, {
+            required: 'Trường này không được để trống.',
+            number: 'Vui lòng nhập một số hợp lệ.',
+            digits: 'Vui lòng chỉ nhập chữ số.',
+            email: 'Vui lòng nhập địa chỉ email hợp lệ.',
+            maxlength: $.validator.format('Vui lòng nhập tối đa {0} ký tự.'),
+            minlength: $.validator.format('Vui lòng nhập ít nhất {0} ký tự.'),
+            range: $.validator.format('Vui lòng nhập giá trị từ {0} đến {1}.'),
+            max: $.validator.format('Giá trị tối đa là {0}.'),
+            min: $.validator.format('Giá trị tối thiểu là {0}.')
+        });
+    }
+</script>

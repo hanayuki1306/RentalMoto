@@ -1,6 +1,7 @@
 # OS generated files
 .DS_Store
 Thumbs.db
+~$*
 
 # Visual Studio / IDE
 .vs/
@@ -30,3 +31,7 @@ bld/
 project.lock.json
 project.fragment.lock.json
 artifacts/
+
+# Local run script runtime files
+.rentalmoto.pid
+.rentalmoto.log

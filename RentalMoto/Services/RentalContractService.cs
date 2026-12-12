@@ -10,7 +10,7 @@ namespace RentalMoto.Services;
 /// </summary>
 public class RentalContractService
 {
-    private static readonly decimal LateFeePerHour = 20000m;
+    public const decimal LateFeePerHour = 20000m;
 
     private readonly ApplicationDbContext _context;
 
@@ -19,11 +19,56 @@ public class RentalContractService
         _context = context;
     }
 
+    /// <summary>
+    /// Tinh tien du kien khi dat xe theo hinh thuc thue (Theo ngay / Theo gio).
+    /// - Theo ngay: ban giao <= cung khung gio trong tuong lai (boi so 24h); qua khung gio tinh phi qua gio 20,000 VND/gio.
+    /// - Theo gio: lam tron len theo tung gio, toi thieu 1 gio.
+    /// </summary>
+    public static (decimal baseFee, decimal overtimeFee, decimal totalFee, long overtimeHours) CalculateEstimate(
+        Vehicle vehicle,
+        RentalType rentalType,
+        DateTime start,
+        DateTime end)
+    {
+        if (end <= start)
+        {
+            return (0m, 0m, 0m, 0);
+        }
+
+        double totalHours = (end - start).TotalHours;
+
+        if (rentalType == RentalType.HOURLY)
+        {
+            decimal hourlyPrice = vehicle.HourlyPrice ?? Math.Ceiling(vehicle.DailyPrice / 6m);
+            long hours = Math.Max(1, (long)Math.Ceiling(totalHours));
+            decimal baseFee = hourlyPrice * hours;
+            return (baseFee, 0m, baseFee, 0);
+        }
+
+        if (totalHours <= 24.0)
+        {
+            return (vehicle.DailyPrice, 0m, vehicle.DailyPrice, 0);
+        }
+
+        long fullDays = (long)Math.Floor(totalHours / 24.0);
+        double extraHours = totalHours - (fullDays * 24.0);
+        long overtimeHours = extraHours > 0 ? (long)Math.Ceiling(extraHours) : 0;
+
+        decimal dailyBaseFee = vehicle.DailyPrice * fullDays;
+        decimal overtimeFee = LateFeePerHour * overtimeHours;
+        return (dailyBaseFee, overtimeFee, dailyBaseFee + overtimeFee, overtimeHours);
+    }
+
     // ---------------------------------------------------------------
     // MODULE-02: Lap hop dong thue xe tu yeu cau da xac nhan
     // ---------------------------------------------------------------
     public async Task<RentalContract> CreateContractAsync(int requestId, int staffId, decimal depositAmount)
     {
+        if (depositAmount < 1000m || depositAmount % 1000m != 0m)
+        {
+            throw new InvalidStateException("Số tiền đặt cọc tối thiểu là 1,000 VND và phải là đơn vị hàng nghìn (chia hết cho 1,000 VND)");
+        }
+
         var request = await _context.RentalRequests
             .Include(r => r.Vehicle)
             .Include(r => r.Customer)
@@ -52,6 +97,7 @@ public class RentalContractService
             StaffId = staffId,
             StartTime = request.RequestedStart,
             EndTime = request.RequestedEnd,
+            RentalType = request.RentalType,
             DepositAmount = depositAmount,
             Status = ContractStatus.ACTIVE,
         };
@@ -90,10 +136,14 @@ public class RentalContractService
             throw new InvalidStateException("Hợp đồng không ở trạng thái Đang hoạt động");
         }
 
+        if (actualReturnTime < contract.StartTime)
+        {
+            throw new InvalidStateException("Thời điểm trả xe thực tế không thể trước thời điểm nhận xe");
+        }
+
         decimal damageFee = damageFeeInput ?? 0m;
 
-        decimal rentalFee = CalculateRentalFee(contract, actualReturnTime);
-        decimal lateFee = CalculateLateFee(contract.EndTime, actualReturnTime);
+        var (rentalFee, lateFee) = CalculateActualFees(contract, actualReturnTime);
 
         decimal refundAmount = contract.DepositAmount - lateFee - damageFee;
         if (refundAmount < 0)
@@ -122,18 +172,38 @@ public class RentalContractService
         return (rentalFee, lateFee, refundAmount);
     }
 
-    /// <summary>
-    /// Tinh tien thue theo thoi gian su dung thuc te (tinh theo ngay, lam tron len).
-    /// </summary>
-    private static decimal CalculateRentalFee(RentalContract contract, DateTime actualReturnTime)
+    private static (decimal rentalFee, decimal lateFee) CalculateActualFees(RentalContract contract, DateTime actualReturnTime)
     {
-        double usedHours = (actualReturnTime - contract.StartTime).TotalHours;
-        long usedDays = Math.Max(1, (long)Math.Ceiling(usedHours / 24));
-        return contract.Vehicle!.DailyPrice * usedDays;
+        var vehicle = contract.Vehicle!;
+
+        if (contract.RentalType == RentalType.HOURLY)
+        {
+            decimal hourlyPrice = vehicle.HourlyPrice ?? Math.Ceiling(vehicle.DailyPrice / 6m);
+            DateTime effectiveEnd = actualReturnTime < contract.EndTime ? actualReturnTime : contract.EndTime;
+            long usedHours = Math.Max(1, (long)Math.Ceiling((effectiveEnd - contract.StartTime).TotalHours));
+            decimal rentalFee = hourlyPrice * usedHours;
+            decimal lateFee = CalculateLateFee(contract.EndTime, actualReturnTime);
+            return (rentalFee, lateFee);
+        }
+
+        // Thue theo ngay: han ban giao khong bi phat la <= cung thoi diem nhan xe sau so ngay thue
+        long bookedDays = Math.Max(1, (long)Math.Floor((contract.EndTime - contract.StartTime).TotalHours / 24.0));
+        DateTime dailyDeadline = contract.StartTime.AddDays(bookedDays);
+
+        if (actualReturnTime <= dailyDeadline)
+        {
+            long usedDays = Math.Max(1, (long)Math.Ceiling((actualReturnTime - contract.StartTime).TotalHours / 24.0));
+            usedDays = Math.Min(usedDays, bookedDays);
+            return (vehicle.DailyPrice * usedDays, 0m);
+        }
+
+        decimal baseDailyFee = vehicle.DailyPrice * bookedDays;
+        decimal overtimeLateFee = CalculateLateFee(dailyDeadline, actualReturnTime);
+        return (baseDailyFee, overtimeLateFee);
     }
 
     /// <summary>
-    /// Tinh phi tre han: neu tra xe sau gio hen thi tinh phi theo tung gio le (lam tron len).
+    /// Tinh phi tre han: neu tra xe sau gio hen thi tinh phi theo tung gio (lam tron len).
     /// </summary>
     private static decimal CalculateLateFee(DateTime expected, DateTime actual)
     {
@@ -142,7 +212,7 @@ public class RentalContractService
             return 0m;
         }
         double lateHoursExact = (actual - expected).TotalHours;
-        long lateHours = (long)Math.Floor(lateHoursExact) + 1;
+        long lateHours = (long)Math.Ceiling(lateHoursExact);
         return LateFeePerHour * lateHours;
     }
 

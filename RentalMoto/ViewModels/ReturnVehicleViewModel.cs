@@ -15,8 +15,8 @@ public class ReturnVehicleViewModel
     [DataType(DataType.DateTime)]
     public DateTime ActualReturnTime { get; set; }
 
-    [Range(0, double.MaxValue, ErrorMessage = "Phí hư hỏng không được âm")]
-    [Display(Name = "Phí hư hỏng (nếu có, đ)")]
+    [Range(0, 9999999999, ErrorMessage = "Phí hư hỏng phải từ 0 đến 9,999,999,999 VND")]
+    [Display(Name = "Phí hư hỏng (nếu có, VND)")]
     public decimal? DamageFee { get; set; }
 
     // Ket qua tinh phi, hien thi sau khi xu ly thanh cong

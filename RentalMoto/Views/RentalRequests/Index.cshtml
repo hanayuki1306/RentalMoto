@@ -1,5 +1,6 @@
 @model List<RentalMoto.Models.RentalRequest>
 @using RentalMoto.Models
+@using RentalMoto.Services
 @{
     ViewData["Title"] = "Yêu cầu đặt thuê";
 }
@@ -15,8 +16,10 @@
                         <th class="pl-4">Mã YC</th>
                         <th>Khách hàng</th>
                         <th>Xe</th>
+                        <th>Hình thức</th>
                         <th>Nhận xe</th>
                         <th>Trả xe (dự kiến)</th>
+                        <th>Dự kiến</th>
                         <th>Trạng thái</th>
                         <th class="text-right pr-4">Thao tác</th>
                     </tr>
@@ -24,14 +27,28 @@
                 <tbody>
                     @foreach (var r in Model)
                     {
+                        var est = r.Vehicle != null
+                            ? RentalContractService.CalculateEstimate(r.Vehicle, r.RentalType, r.RequestedStart, r.RequestedEnd)
+                            : (0m, 0m, 0m, 0L);
                         <tr>
                             <td class="pl-4 font-weight-bold text-muted">#@r.Id</td>
                             <td><i class="fas fa-user-circle text-muted mr-1"></i>@r.Customer?.FullName</td>
                             <td><i class="fas fa-motorcycle text-muted mr-1"></i>@r.Vehicle?.LicensePlate</td>
+                            <td>
+                                @if (r.RentalType == RentalType.HOURLY)
+                                {
+                                    <span class="badge badge-info">Theo giờ</span>
+                                }
+                                else
+                                {
+                                    <span class="badge badge-primary">Theo ngày</span>
+                                }
+                            </td>
                             <td>@r.RequestedStart.ToString("dd/MM/yyyy HH:mm")</td>
                             <td>@r.RequestedEnd.ToString("dd/MM/yyyy HH:mm")</td>
+                            <td class="font-weight-bold text-primary text-nowrap">@est.Item3.ToString("N0") VND</td>
                             <td><span class="badge badge-warning"><i class="fas fa-hourglass-half mr-1"></i>@r.Status</span></td>
-                            <td class="text-right pr-4">
+                            <td class="text-right pr-4 text-nowrap">
                                 @if (r.Status == RequestStatus.PENDING)
                                 {
                                     <a asp-action="CreateContract" asp-route-id="@r.Id" class="btn btn-primary btn-sm">
@@ -49,7 +66,7 @@
                     @if (!Model.Any())
                     {
                         <tr>
-                            <td colspan="7" class="text-center text-muted py-5">
+                            <td colspan="9" class="text-center text-muted py-5">
                                 <i class="fas fa-inbox fa-2x mb-2 d-block"></i>
                                 Không có yêu cầu nào đang chờ xác nhận
                             </td>

@@ -1,17 +1,30 @@
 using System.ComponentModel.DataAnnotations;
+using RentalMoto.Models;
 
 namespace RentalMoto.ViewModels;
 
 public class CreateRentalRequestViewModel
 {
-    [Required(ErrorMessage = "Mã khách hàng không được để trống")]
-    [Display(Name = "Mã khách hàng")]
-    public int CustomerId { get; set; }
+    [Required(ErrorMessage = "Vui lòng tìm và chọn khách hàng (hoặc tạo khách hàng mới)")]
+    [Range(1, int.MaxValue, ErrorMessage = "Vui lòng chọn khách hàng hợp lệ")]
+    [Display(Name = "Khách hàng")]
+    public int? CustomerId { get; set; }
+
+    public string? SelectedCustomerName { get; set; }
+    public string? SelectedCustomerIdCard { get; set; }
+    public string? SelectedCustomerPhone { get; set; }
 
     [Required]
     public int VehicleId { get; set; }
 
     public string? VehicleLicensePlate { get; set; }
+    public string? VehicleDisplayName { get; set; }
+    public decimal DailyPrice { get; set; }
+    public decimal HourlyPrice { get; set; }
+
+    [Required]
+    [Display(Name = "Hình thức thuê")]
+    public RentalType RentalType { get; set; } = RentalType.DAILY;
 
     [Required(ErrorMessage = "Thời điểm nhận xe không được để trống")]
     [Display(Name = "Thời điểm nhận xe")]

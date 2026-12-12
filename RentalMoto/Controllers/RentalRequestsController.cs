@@ -52,12 +52,16 @@ public class RentalRequestsController : Controller
     public async Task<IActionResult> CreateContract(int id)
     {
         var request = await _rentalRequestService.GetByIdAsync(id);
+        var estimate = RentalContractService.CalculateEstimate(
+            request.Vehicle!, request.RentalType, request.RequestedStart, request.RequestedEnd);
 
         var model = new CreateContractViewModel
         {
             RequestId = request.Id,
             CustomerName = request.Customer!.FullName,
             VehicleLicensePlate = request.Vehicle!.LicensePlate,
+            RentalType = request.RentalType,
+            EstimatedTotalFee = estimate.totalFee,
         };
         return View(model);
     }
@@ -76,7 +80,7 @@ public class RentalRequestsController : Controller
 
         try
         {
-            var contract = await _rentalContractService.CreateContractAsync(model.RequestId, staffId, model.DepositAmount);
+            var contract = await _rentalContractService.CreateContractAsync(model.RequestId, staffId, model.DepositAmount!.Value);
             TempData["SuccessMessage"] = $"Đã lập hợp đồng #{contract.Id}. Xe chuyển trạng thái Đang thuê.";
             return RedirectToAction("Index");
         }

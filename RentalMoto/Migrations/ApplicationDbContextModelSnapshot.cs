@@ -31,8 +31,8 @@ namespace RentalMoto.Migrations
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
                     b.Property<string>("Address")
-                        .HasMaxLength(255)
-                        .HasColumnType("nvarchar(255)");
+                        .HasMaxLength(250)
+                        .HasColumnType("nvarchar(250)");
 
                     b.Property<string>("DrivingLicenseNo")
                         .HasMaxLength(20)
@@ -44,15 +44,18 @@ namespace RentalMoto.Migrations
                         .HasColumnType("nvarchar(100)");
 
                     b.Property<string>("IdCardNo")
-                        .HasMaxLength(20)
-                        .HasColumnType("nvarchar(20)");
-
-                    b.Property<string>("Phone")
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
 
+                    b.Property<string>("Phone")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("IdCardNo")
+                        .IsUnique();
 
                     b.ToTable("Customers");
                 });
@@ -142,6 +145,11 @@ namespace RentalMoto.Migrations
                     b.Property<DateTime>("EndTime")
                         .HasColumnType("datetime2");
 
+                    b.Property<string>("RentalType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
                     b.Property<int>("RequestId")
                         .HasColumnType("int");
 
@@ -185,6 +193,11 @@ namespace RentalMoto.Migrations
 
                     b.Property<int>("CustomerId")
                         .HasColumnType("int");
+
+                    b.Property<string>("RentalType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
 
                     b.Property<DateTime>("RequestedEnd")
                         .HasColumnType("datetime2");

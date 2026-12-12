@@ -36,3 +36,9 @@ public enum PaymentType
     FINAL,
     REFUND
 }
+
+public enum RentalType
+{
+    DAILY,
+    HOURLY
+}
