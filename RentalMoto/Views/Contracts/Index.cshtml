@@ -19,17 +19,24 @@
         <label for="contractStatusFilter" class="mr-2 mb-0 font-weight-bold text-muted text-nowrap">
             <i class="fas fa-filter mr-1"></i>Trạng thái:
         </label>
-        <select id="contractStatusFilter" name="status" class="form-control form-control-sm w-auto" style="min-width: 170px;" onchange="this.form.submit()">
-            <option value="">Tất cả</option>
+        <select id="contractStatusFilter" name="status" class="form-select form-select-sm w-auto" style="min-width: 155px;" onchange="this.form.submit()">
+            @if (currentStatus == null)
+            {
+                <option value="ALL" selected>Tất cả</option>
+            }
+            else
+            {
+                <option value="ALL">Tất cả</option>
+            }
             @foreach (var s in Enum.GetValues<ContractStatus>())
             {
                 if (currentStatus == s)
                 {
-                    <option value="@s" selected>@s</option>
+                    <option value="@s" selected>@s.ToVietnamese()</option>
                 }
                 else
                 {
-                    <option value="@s">@s</option>
+                    <option value="@s">@s.ToVietnamese()</option>
                 }
             }
         </select>
@@ -39,21 +46,17 @@
 <div class="card shadow-sm border-0">
     <div class="card-body p-0">
         <div class="table-responsive">
-            <table class="table table-hover mb-0 align-middle">
+            <table class="table table-hover table-compact mb-0">
                 <thead class="bg-light">
-                    <tr class="text-muted small text-uppercase">
-                        <th class="pl-4">Mã HĐ</th>
+                    <tr class="text-muted text-uppercase">
+                        <th class="pl-3">Mã HĐ / Xe</th>
                         <th>Khách hàng</th>
-                        <th>Xe</th>
-                        <th>Hình thức</th>
-                        <th>Nhận xe</th>
-                        <th>Hẹn trả</th>
-                        <th>Trả thực tế</th>
+                        <th>Thời gian thuê</th>
                         <th>Tiền cọc</th>
                         <th>Trạng thái</th>
                         @if (isStaffOrManager)
                         {
-                            <th class="text-right pr-4">Thao tác</th>
+                            <th class="text-right pr-3">Thao tác</th>
                         }
                     </tr>
                 </thead>
@@ -62,31 +65,44 @@
                     {
                         var meta = StatusMeta(c.Status);
                         <tr>
-                            <td class="pl-4 font-weight-bold text-muted">#@c.Id</td>
-                            <td><i class="fas fa-user-circle text-muted mr-1"></i>@c.Customer?.FullName</td>
-                            <td><i class="fas fa-motorcycle text-muted mr-1"></i>@c.Vehicle?.LicensePlate</td>
+                            <td class="pl-3">
+                                <div class="font-weight-bold text-dark text-nowrap">
+                                    <span class="text-muted mr-1">#@c.Id</span>
+                                    <i class="fas fa-motorcycle text-primary mr-1"></i>@c.Vehicle?.LicensePlate
+                                </div>
+                                <div class="mt-1">
+                                    @if (c.RentalType == RentalType.HOURLY)
+                                    {
+                                        <span class="badge badge-info">Theo giờ</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge badge-primary">Theo ngày</span>
+                                    }
+                                </div>
+                            </td>
                             <td>
-                                @if (c.RentalType == RentalType.HOURLY)
+                                <i class="fas fa-user-circle text-muted mr-1"></i>@c.Customer?.FullName
+                            </td>
+                            <td class="small text-nowrap">
+                                <div><span class="text-muted">Nhận:</span> <strong>@c.StartTime.ToString("dd/MM/yyyy HH:mm")</strong></div>
+                                <div><span class="text-muted">Hẹn trả:</span> @c.EndTime.ToString("dd/MM/yyyy HH:mm")</div>
+                                @if (c.ActualReturnTime.HasValue)
                                 {
-                                    <span class="badge badge-info">Theo giờ</span>
-                                }
-                                else
-                                {
-                                    <span class="badge badge-primary">Theo ngày</span>
+                                    <div class="text-success"><span class="text-muted">Trả thực tế:</span> <strong>@c.ActualReturnTime.Value.ToString("dd/MM/yyyy HH:mm")</strong></div>
                                 }
                             </td>
-                            <td>@c.StartTime.ToString("dd/MM/yyyy HH:mm")</td>
-                            <td>@c.EndTime.ToString("dd/MM/yyyy HH:mm")</td>
-                            <td>@(c.ActualReturnTime.HasValue ? c.ActualReturnTime.Value.ToString("dd/MM/yyyy HH:mm") : "—")</td>
                             <td class="font-weight-bold text-nowrap">@c.DepositAmount.ToString("N0") VND</td>
-                            <td><span class="badge @meta.badge"><i class="fas @meta.icon mr-1"></i>@c.Status</span></td>
+                            <td class="text-nowrap">
+                                <span class="badge @meta.badge"><i class="fas @meta.icon mr-1"></i>@c.Status.ToVietnamese()</span>
+                            </td>
                             @if (isStaffOrManager)
                             {
-                                <td class="text-right pr-4 text-nowrap">
+                                <td class="text-right pr-3 text-nowrap">
                                     @if (c.Status == ContractStatus.ACTIVE)
                                     {
                                         <a asp-action="Return" asp-route-id="@c.Id" class="btn btn-primary btn-sm">
-                                            <i class="fas fa-undo mr-1"></i>Ghi nhận trả xe
+                                            <i class="fas fa-undo mr-1"></i>Trả xe
                                         </a>
                                     }
                                 </td>
@@ -96,7 +112,7 @@
                     @if (!Model.Any())
                     {
                         <tr>
-                            <td colspan="@(isStaffOrManager ? 10 : 9)" class="text-center text-muted py-5">
+                            <td colspan="@(isStaffOrManager ? 6 : 5)" class="text-center text-muted py-5">
                                 <i class="fas fa-inbox fa-2x mb-2 d-block"></i>
                                 Không có hợp đồng phù hợp
                             </td>

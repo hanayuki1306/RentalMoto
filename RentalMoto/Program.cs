@@ -1,9 +1,18 @@
+using System.Globalization;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Localization;
 using Microsoft.EntityFrameworkCore;
 using RentalMoto.Data;
 using RentalMoto.Services;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Thong nhat dinh dang so dung dau phay hang nghin (VD: 500,000 VND) dong bo server & client
+var appCulture = new CultureInfo("vi-VN");
+appCulture.NumberFormat.NumberGroupSeparator = ",";
+appCulture.NumberFormat.NumberDecimalSeparator = ".";
+CultureInfo.DefaultThreadCurrentCulture = appCulture;
+CultureInfo.DefaultThreadCurrentUICulture = appCulture;
 
 // ---- MVC + Thong bao loi Model Binding tieng Viet ----
 builder.Services.AddControllersWithViews(options =>
@@ -60,6 +69,13 @@ if (!app.Environment.IsDevelopment())
     app.UseExceptionHandler("/Home/Error");
     app.UseHsts();
 }
+
+app.UseRequestLocalization(new RequestLocalizationOptions
+{
+    DefaultRequestCulture = new RequestCulture(appCulture),
+    SupportedCultures = new[] { appCulture },
+    SupportedUICultures = new[] { appCulture }
+});
 
 app.UseRouting();
 

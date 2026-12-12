@@ -28,6 +28,8 @@
             const isRequired = displayInput.getAttribute('data-required') === 'true';
             const requiredMsg = displayInput.getAttribute('data-required-msg') || 'Vui lòng nhập số tiền hợp lệ.';
             const minVal = parseInt(displayInput.getAttribute('data-min') || '', 10);
+            const maxVal = parseInt(displayInput.getAttribute('data-max') || '', 10);
+            const maxMsg = displayInput.getAttribute('data-max-msg') || '';
             const stepVal = parseInt(displayInput.getAttribute('data-step') || '', 10);
 
             const hiddenInput = targetSelector ? document.querySelector(targetSelector) : null;
@@ -43,6 +45,9 @@
                 if (isNaN(num)) return 'Vui lòng nhập số tiền hợp lệ.';
                 if (!isNaN(minVal) && num < minVal) {
                     return `Số tiền tối thiểu là ${formatDigitsWithCommas(String(minVal))} VND (VD: 3,000, 5,000, 55,000).`;
+                }
+                if (!isNaN(maxVal) && maxVal > 0 && num > maxVal) {
+                    return maxMsg || `Số tiền không được vượt quá ${formatDigitsWithCommas(String(maxVal))} VND.`;
                 }
                 if (!isNaN(stepVal) && stepVal > 0 && num % stepVal !== 0) {
                     return `Số tiền phải là đơn vị hàng nghìn (chia hết cho ${formatDigitsWithCommas(String(stepVal))} VND, VD: 3,000, 5,000, 55,000).`;

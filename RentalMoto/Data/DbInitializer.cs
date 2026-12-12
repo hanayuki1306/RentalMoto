@@ -13,6 +13,8 @@ public static class DbInitializer
     {
         context.Database.Migrate();
 
+        string defaultPasswordHash = BCrypt.Net.BCrypt.HashPassword("123456");
+
         if (context.Users.Any())
         {
             if (refreshLegacyDemoAccounts)
@@ -21,13 +23,13 @@ public static class DbInitializer
                 UpdateLegacyDemoAccount(context, "nhanvien1", "Lê Văn Phúc", "Trà Hữu Minh", "tra.huuminh@vietmotorent.example");
                 UpdateLegacyDemoAccount(context, "nhanvien2", "Trần Văn Thanh", "Nguyễn Ngọc", "nguyen.ngoc@vietmotorent.example");
                 UpdateLegacyDemoAccount(context, "nhanvien3", "Nguyễn Hồng Quân", "Trần Việt Thanh", "tran.vietthanh@vietmotorent.example");
-                context.SaveChanges();
             }
 
-            return; // Da co du lieu, khong seed lai
-        }
+            EnsureTeamRoleAccounts(context, defaultPasswordHash);
+            context.SaveChanges();
 
-        string defaultPasswordHash = BCrypt.Net.BCrypt.HashPassword("123456");
+            return; // Da co du lieu, khong seed lai toan bo
+        }
 
         // ---------------------------------------------------------------
         // 1. Tai khoan nguoi dung
@@ -39,6 +41,7 @@ public static class DbInitializer
         var customerUser = new User { Username = "khachhang1", PasswordHash = defaultPasswordHash, FullName = "Đinh Đặng Quốc Trường", Role = Role.CUSTOMER, Phone = "0899806457", Email = "khachhang1@vietmotorent.example", Active = true };
 
         context.Users.AddRange(admin, staff1, staff2, staff3, customerUser);
+        EnsureTeamRoleAccounts(context, defaultPasswordHash);
 
         // ---------------------------------------------------------------
         // 2. Danh muc phuong tien (65 xe, da dang hang/loai/tinh trang)
@@ -336,6 +339,52 @@ public static class DbInitializer
         context.Feedbacks.Add(new Feedback { ContractId = completedContract.Id, Rating = 5, Comment = "Xe sạch sẽ, nhân viên nhiệt tình, thủ tục nhanh gọn.", CreatedAt = now.AddDays(-3).AddHours(2) });
 
         context.SaveChanges();
+    }
+
+    private static void EnsureTeamRoleAccounts(ApplicationDbContext context, string passwordHash)
+    {
+        var members = new (string Prefix, string FullName, string EmailPrefix)[]
+        {
+            ("son", "Nguyễn Phi Sơn", "nguyen.phison"),
+            ("thanh", "Trần Việt Thanh", "tran.vietthanh"),
+            ("minh", "Trà Hữu Minh", "tra.huuminh"),
+            ("ngoc", "Nguyễn Ngọc", "nguyen.ngoc"),
+        };
+
+        var roleDefs = new (string Suffix, Role Role)[]
+        {
+            ("admin", Role.MANAGER),
+            ("nhanvien", Role.STAFF),
+            ("khach", Role.CUSTOMER),
+        };
+
+        var existingUsernames = context.Users
+            .Select(u => u.Username)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var (prefix, fullName, emailPrefix) in members)
+        {
+            foreach (var (suffix, role) in roleDefs)
+            {
+                string username = $"{prefix}_{suffix}";
+                if (existingUsernames.Contains(username))
+                {
+                    continue;
+                }
+
+                context.Users.Add(new User
+                {
+                    Username = username,
+                    PasswordHash = passwordHash,
+                    FullName = fullName,
+                    Role = role,
+                    Phone = null,
+                    Email = $"{emailPrefix}.{suffix}@vietmotorent.example",
+                    Active = true,
+                });
+                existingUsernames.Add(username);
+            }
+        }
     }
 
     private static void UpdateLegacyDemoAccount(

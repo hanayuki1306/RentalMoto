@@ -30,15 +30,33 @@ public class VehiclesController : Controller
 
     [HttpGet]
     public async Task<IActionResult> Index(
-        VehicleStatus? status = VehicleStatus.AVAILABLE,
+        string? status = null,
         string? type = null,
         string? brand = null)
     {
-        ViewBag.StatusFilter = status;
+        VehicleStatus? parsedStatus;
+        if (status == null)
+        {
+            parsedStatus = VehicleStatus.AVAILABLE;
+        }
+        else if (string.IsNullOrWhiteSpace(status) || status.Equals("ALL", StringComparison.OrdinalIgnoreCase))
+        {
+            parsedStatus = null;
+        }
+        else if (Enum.TryParse<VehicleStatus>(status, ignoreCase: true, out var s))
+        {
+            parsedStatus = s;
+        }
+        else
+        {
+            parsedStatus = VehicleStatus.AVAILABLE;
+        }
+
+        ViewBag.StatusFilter = parsedStatus;
         ViewBag.TypeFilter = type;
         ViewBag.BrandFilter = brand;
         ViewBag.PendingVehicleIds = await _vehicleService.GetPendingVehicleIdsAsync();
-        var vehicles = await _vehicleService.FindByStatusAsync(status, type, brand);
+        var vehicles = await _vehicleService.FindByStatusAsync(parsedStatus, type, brand);
         return View(vehicles);
     }
 

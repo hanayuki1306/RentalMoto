@@ -31,9 +31,27 @@ public class RentalRequestsController : Controller
     private bool IsStaffOrManager => User.IsInRole(nameof(Role.STAFF)) || User.IsInRole(nameof(Role.MANAGER));
 
     [HttpGet]
-    public async Task<IActionResult> Index(RequestStatus? status = RequestStatus.PENDING)
+    public async Task<IActionResult> Index(string? status = null)
     {
-        ViewBag.StatusFilter = status;
+        RequestStatus? parsedStatus;
+        if (status == null)
+        {
+            parsedStatus = RequestStatus.PENDING;
+        }
+        else if (string.IsNullOrWhiteSpace(status) || status.Equals("ALL", StringComparison.OrdinalIgnoreCase))
+        {
+            parsedStatus = null;
+        }
+        else if (Enum.TryParse<RequestStatus>(status, ignoreCase: true, out var s))
+        {
+            parsedStatus = s;
+        }
+        else
+        {
+            parsedStatus = RequestStatus.PENDING;
+        }
+
+        ViewBag.StatusFilter = parsedStatus;
 
         if (!IsStaffOrManager)
         {
@@ -43,11 +61,11 @@ public class RentalRequestsController : Controller
                 return View(new List<RentalRequest>());
             }
 
-            var ownRequests = await _rentalRequestService.FindByStatusAsync(status, customerId.Value);
+            var ownRequests = await _rentalRequestService.FindByStatusAsync(parsedStatus, customerId.Value);
             return View(ownRequests);
         }
 
-        var requests = await _rentalRequestService.FindByStatusAsync(status);
+        var requests = await _rentalRequestService.FindByStatusAsync(parsedStatus);
         return View(requests);
     }
 

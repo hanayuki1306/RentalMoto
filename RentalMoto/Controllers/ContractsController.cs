@@ -24,9 +24,18 @@ public class ContractsController : Controller
     private bool IsStaffOrManager => User.IsInRole(nameof(Role.STAFF)) || User.IsInRole(nameof(Role.MANAGER));
 
     [HttpGet]
-    public async Task<IActionResult> Index(ContractStatus? status = null)
+    public async Task<IActionResult> Index(string? status = null)
     {
-        ViewBag.StatusFilter = status;
+        ContractStatus? parsedStatus = null;
+        if (!string.IsNullOrWhiteSpace(status) && !status.Equals("ALL", StringComparison.OrdinalIgnoreCase))
+        {
+            if (Enum.TryParse<ContractStatus>(status, ignoreCase: true, out var s))
+            {
+                parsedStatus = s;
+            }
+        }
+
+        ViewBag.StatusFilter = parsedStatus;
 
         if (!IsStaffOrManager)
         {
@@ -36,11 +45,11 @@ public class ContractsController : Controller
                 return View(new List<RentalContract>());
             }
 
-            var ownContracts = await _rentalContractService.FindAllAsync(status, customerId.Value);
+            var ownContracts = await _rentalContractService.FindAllAsync(parsedStatus, customerId.Value);
             return View(ownContracts);
         }
 
-        var contracts = await _rentalContractService.FindAllAsync(status);
+        var contracts = await _rentalContractService.FindAllAsync(parsedStatus);
         return View(contracts);
     }
 

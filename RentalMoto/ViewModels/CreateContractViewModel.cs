@@ -20,10 +20,22 @@ public class CreateContractViewModel : IValidatableObject
 
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
-        if (DepositAmount.HasValue && DepositAmount.Value % 1000m != 0m)
+        if (!DepositAmount.HasValue)
+        {
+            yield break;
+        }
+
+        if (DepositAmount.Value % 1000m != 0m)
         {
             yield return new ValidationResult(
                 "Số tiền đặt cọc phải là đơn vị hàng nghìn (chia hết cho 1,000 VND, VD: 3,000, 5,000, 55,000)",
+                new[] { nameof(DepositAmount) });
+        }
+
+        if (EstimatedTotalFee > 0m && DepositAmount.Value > EstimatedTotalFee)
+        {
+            yield return new ValidationResult(
+                $"Số tiền đặt cọc không được vượt quá tiền thuê dự kiến ({EstimatedTotalFee:N0} VND)",
                 new[] { nameof(DepositAmount) });
         }
     }

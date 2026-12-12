@@ -41,7 +41,7 @@ public class RentalRequestService
 
         if (vehicle.Status != VehicleStatus.AVAILABLE)
         {
-            throw new ConflictException($"Xe hiện không khả dụng để đặt thuê (trạng thái: {vehicle.Status})");
+            throw new ConflictException($"Xe hiện không khả dụng để đặt thuê (trạng thái: {vehicle.Status.ToVietnamese()})");
         }
 
         bool hasPending = await _context.RentalRequests.AnyAsync(r =>

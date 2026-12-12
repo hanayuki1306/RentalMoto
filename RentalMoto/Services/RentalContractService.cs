@@ -98,6 +98,12 @@ public class RentalContractService
             throw new InvalidStateException("Xe không còn khả dụng để lập hợp đồng");
         }
 
+        var estimate = CalculateEstimate(vehicle, request.RentalType, request.RequestedStart, request.RequestedEnd);
+        if (estimate.totalFee > 0m && depositAmount > estimate.totalFee)
+        {
+            throw new InvalidStateException($"Số tiền đặt cọc không được vượt quá tiền thuê dự kiến ({estimate.totalFee:N0} VND)");
+        }
+
         var contract = new RentalContract
         {
             RequestId = request.Id,
