@@ -4,7 +4,7 @@ using RentalMoto.Services;
 
 namespace RentalMoto.ViewModels;
 
-public class ConfirmPaymentViewModel
+public class ConfirmPaymentViewModel : IValidatableObject
 {
     [Required]
     public int ContractId { get; set; }
@@ -16,7 +16,16 @@ public class ConfirmPaymentViewModel
     [Display(Name = "Phương thức thanh toán")]
     public string PaymentMethod { get; set; } = "CASH";
 
-    [Range(typeof(bool), "true", "true", ErrorMessage = "Vui lòng tick xác nhận đã hoàn tất thanh toán với khách hàng")]
     [Display(Name = "Xác nhận đã thanh toán")]
     public bool ConfirmPaid { get; set; }
+
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        if (!ConfirmPaid)
+        {
+            yield return new ValidationResult(
+                "Vui lòng tick xác nhận đã hoàn tất thanh toán với khách hàng",
+                new[] { nameof(ConfirmPaid) });
+        }
+    }
 }

@@ -137,7 +137,10 @@
                                   rows="3"
                                   maxlength="500"
                                   placeholder="Mô tả chi tiết tình trạng hư hại (VD: Vỡ yếm phải, gãy gương chiếu hậu do va quẹt...)"></textarea>
-                        <span asp-validation-for="DamageReason" id="damageReasonError" class="text-danger small d-block mt-1"></span>
+                        <span asp-validation-for="DamageReason" class="text-danger small d-block mt-1"></span>
+                        <div id="damageReasonClientError" class="text-danger small mt-1 d-none">
+                            Vui lòng nhập lý do hư hại khi có thu phí bồi thường.
+                        </div>
                     </div>
                 </div>
             </div>
@@ -169,7 +172,7 @@
             const $damageFeeDisplay = $('#DamageFeeDisplay');
             const $damageBox = $('#damageHandlingBox');
             const $damageReason = $('#DamageReason');
-            const $damageReasonError = $('#damageReasonError');
+            const $damageReasonError = $('#damageReasonClientError');
             const $damageReasonCount = $('#damageReasonCount');
 
             function getDamageAmount() {
@@ -183,7 +186,7 @@
                     $damageBox.removeClass('d-none');
                 } else {
                     $damageBox.addClass('d-none');
-                    $damageReasonError.text('');
+                    $damageReasonError.addClass('d-none');
                     $damageReason.removeClass('is-invalid');
                 }
             }
@@ -200,7 +203,7 @@
                 const val = $(this).val() || '';
                 $damageReasonCount.text(val.length);
                 if (val.trim()) {
-                    $damageReasonError.text('');
+                    $damageReasonError.addClass('d-none');
                     $damageReason.removeClass('is-invalid');
                 }
             });
@@ -210,7 +213,7 @@
                 if (amount > 0 && !$damageReason.val().trim()) {
                     e.preventDefault();
                     $damageBox.removeClass('d-none');
-                    $damageReasonError.text('Vui lòng nhập lý do hư hại khi có thu phí bồi thường.');
+                    $damageReasonError.removeClass('d-none');
                     $damageReason.addClass('is-invalid').focus();
                 }
             });
